@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BigQuery Dynamic Data Masking — Implementation Runbook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#16202b;          /* deep slate ink */
+  --paper:#fbfaf7;        /* warm paper */
+  --panel:#ffffff;
+  --line:#e3e0d8;
+  --accent:#0f6f5c;       /* governance teal-green */
+  --accent-soft:#e5f1ee;
+  --raw:#8a3324;          /* raw-data sienna */
+  --masked:#4a5a6a;
+  --code-bg:#101820;
+  --code-ink:#d7e2ea;
+  --warn-bg:#fdf3d7;
+  --warn-line:#e3c15c;
+  --muted:#5c6875;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:'Inter',system-ui,sans-serif;
+  background:var(--paper);
+  color:var(--ink);
+  font-size:15.5px;
+  line-height:1.65;
+}
+/* classification strip — the signature: a persistent governance banner */
+.classify{
+  position:sticky;top:0;z-index:50;
+  background:var(--ink);color:#f3efe6;
+  font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.14em;
+  text-transform:uppercase;display:flex;justify-content:space-between;
+  padding:6px 20px;
+}
+.classify .dot{color:var(--warn-line)}
+.layout{display:grid;grid-template-columns:270px 1fr;max-width:1240px;margin:0 auto}
+/* TOC rail */
+nav.toc{
+  position:sticky;top:44px;align-self:start;height:calc(100vh - 44px);
+  overflow-y:auto;padding:34px 22px 40px 26px;border-right:1px solid var(--line);
+}
+nav.toc .toc-title{
+  font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--muted);margin-bottom:14px;
+}
+nav.toc a{
+  display:block;color:var(--ink);text-decoration:none;font-size:13px;
+  padding:5px 10px;border-left:2px solid transparent;margin-left:-12px;
+  transition:all .15s ease;
+}
+nav.toc a:hover{color:var(--accent)}
+nav.toc a.active{border-left-color:var(--accent);color:var(--accent);font-weight:600;background:var(--accent-soft)}
+main{padding:0 48px 90px 48px;min-width:0}
+/* header */
+header.doc-head{padding:58px 0 34px 0;border-bottom:3px solid var(--ink)}
+.kicker{
+  font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px;
+}
+h1.title{
+  font-family:'Fraunces',serif;font-weight:700;font-size:clamp(30px,4vw,44px);
+  line-height:1.12;letter-spacing:-.01em;
+}
+.subtitle{font-size:17px;color:var(--muted);margin-top:12px;max-width:62ch}
+.meta{display:flex;gap:26px;margin-top:22px;font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--muted)}
+.meta b{color:var(--ink);font-weight:500}
+/* sections */
+section{padding-top:54px}
+h2{
+  font-family:'Fraunces',serif;font-weight:600;font-size:26px;letter-spacing:-.01em;
+  padding-bottom:8px;border-bottom:1px solid var(--line);margin-bottom:18px;
+  scroll-margin-top:70px;
+}
+h2 .no{color:var(--accent);font-family:'JetBrains Mono',monospace;font-size:15px;vertical-align:middle;margin-right:10px;letter-spacing:.05em}
+h3{font-size:17px;font-weight:700;margin:26px 0 10px 0;scroll-margin-top:70px}
+p{margin-bottom:13px;max-width:76ch}
+strong{font-weight:600}
+ul,ol{margin:0 0 15px 22px;max-width:74ch}
+li{margin-bottom:7px}
+li::marker{color:var(--accent);font-weight:600}
+a{color:var(--accent)}
+/* code */
+pre{
+  background:var(--code-bg);color:var(--code-ink);
+  font-family:'JetBrains Mono',monospace;font-size:12.8px;line-height:1.58;
+  padding:16px 18px;border-radius:6px;overflow-x:auto;margin:14px 0 18px 0;
+  border-left:3px solid var(--accent);
+}
+code.inline{
+  font-family:'JetBrains Mono',monospace;font-size:.88em;
+  background:#eeece4;padding:1px 5px;border-radius:4px;color:#0d3d33;
+}
+pre .c{color:#7d8b98}      /* comment */
+pre .k{color:#7fd1b9}      /* keyword-ish */
+pre .s{color:#e8c27a}      /* string */
+/* tables */
+table{border-collapse:collapse;width:100%;margin:14px 0 20px 0;font-size:13.8px;background:var(--panel)}
+th{
+  background:var(--ink);color:#f3efe6;text-align:left;font-weight:600;
+  padding:9px 12px;font-size:12.5px;letter-spacing:.03em;
+}
+td{padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:nth-child(even) td{background:#f6f5f0}
+td.raw{color:var(--raw);font-weight:600;font-family:'JetBrains Mono',monospace;font-size:12.5px}
+td.masked{color:var(--masked);font-weight:600;font-family:'JetBrains Mono',monospace;font-size:12.5px}
+td.deny{color:#9a1f1f;font-style:italic}
+/* callouts */
+.warn{
+  background:var(--warn-bg);border:1px solid var(--warn-line);border-left-width:4px;
+  padding:12px 16px;border-radius:6px;margin:14px 0 18px 0;max-width:78ch;font-size:14.5px;
+}
+.warn b{font-weight:700}
+.principle{
+  background:var(--accent-soft);border-left:4px solid var(--accent);
+  padding:14px 18px;border-radius:6px;margin:16px 0;max-width:78ch;
+  font-family:'Fraunces',serif;font-size:16.5px;line-height:1.55;
+}
+/* chain diagram */
+.chain{
+  display:flex;flex-wrap:wrap;gap:0;align-items:stretch;margin:18px 0 22px 0;
+}
+.chain .node{
+  background:var(--panel);border:1.5px solid var(--ink);padding:10px 16px;
+  text-align:center;min-width:150px;
+}
+.chain .node b{display:block;font-size:14px}
+.chain .node span{font-size:11.5px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+.chain .arrow{display:flex;align-items:center;padding:0 10px;color:var(--accent);font-size:20px;font-weight:700}
+/* checklist */
+.check td:first-child{font-family:'JetBrains Mono',monospace;color:var(--muted);width:36px}
+footer{margin-top:70px;padding-top:18px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+@media(max-width:900px){
+  .layout{grid-template-columns:1fr}
+  nav.toc{display:none}
+  main{padding:0 20px 60px 20px}
+}
+@media print{
+  .classify,nav.toc{display:none}
+  .layout{display:block}
+  main{padding:0}
+  pre{white-space:pre-wrap;border:1px solid #ccc;color:#111;background:#f5f5f5}
+  section{page-break-inside:avoid}
+}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+
+<div class="classify"><span>Internal · Data Governance</span><span><span class="dot">●</span> Runbook v1.0 · Aug 2026</span></div>
+
+<div class="layout">
+
+<nav class="toc" aria-label="Contents">
+  <div class="toc-title">Contents</div>
+  <a href="#s1">1 · Executive summary</a>
+  <a href="#s2">2 · Prerequisites</a>
+  <a href="#s3">3 · Design the taxonomy</a>
+  <a href="#s4">4 · Create taxonomy &amp; tags</a>
+  <a href="#s5">5 · Data policies (masking rules)</a>
+  <a href="#s6">6 · Attach tags to columns</a>
+  <a href="#s7">7 · IAM grants</a>
+  <a href="#s8">8 · Looker + SAML integration</a>
+  <a href="#s9">9 · Three-identity testing</a>
+  <a href="#s10">10 · Looker-side hardening</a>
+  <a href="#s11">11 · Operational hardening</a>
+  <a href="#s12">12 · Rollout plan</a>
+  <a href="#s13">13 · Go-live checklist</a>
+</nav>
+
+<main>
+
+<header class="doc-head">
+  <div class="kicker">PII &amp; Highly Confidential Data Protection Program</div>
+  <h1 class="title">Dynamic Data Masking in BigQuery</h1>
+  <p class="subtitle">End-to-end implementation runbook with Looker integration for a SAML-authenticated environment. One physical copy of data; identity-aware masking in the engine; export blocked at the BI layer.</p>
+  <div class="meta">
+    <span>VERSION <b>1.0</b></span>
+    <span>DATE <b>AUG 2026</b></span>
+    <span>SCOPE <b>BIGQUERY · LOOKER · SAML</b></span>
+  </div>
+</header>
+
+<!-- 1 -->
+<section id="s1">
+  <h2><span class="no">01</span>Executive summary</h2>
+  <p>This runbook implements <strong>dynamic data masking (DDM)</strong> in Google BigQuery and connects it to Looker where <strong>user login is via SAML</strong> (Okta, Azure AD, Ping). Authorized users view raw PII and highly confidential columns; all other users receive masked values; export and download paths are blocked in Looker.</p>
+  <div class="principle">Defense in depth: BigQuery decides what a value <em>looks like</em> for each identity. Looker decides which fields a user <em>sees</em> and whether data can <em>leave</em>. Audit logging watches everything. No single misconfiguration should expose raw data.</div>
+  <p>Enforcement chains through four objects:</p>
+  <div class="chain">
+    <div class="node"><b>Taxonomy</b><span>container</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>Policy Tag</b><span>label on column</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>Data Policy</b><span>masking rule</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>IAM Grants</b><span>who sees what</span></div>
+  </div>
+  <table>
+    <tr><th>Reader's IAM position</th><th>Result on a tagged column</th></tr>
+    <tr><td><code class="inline">datacatalog.categoryFineGrainedReader</code> on the policy tag</td><td class="raw">RAW value</td></tr>
+    <tr><td><code class="inline">bigquerydatapolicy.maskedReader</code> on the data policy</td><td class="masked">MASKED value</td></tr>
+    <tr><td>Neither role</td><td class="deny">Query fails — "Access Denied on column"</td></tr>
+    <tr><td>Both roles</td><td class="raw">RAW wins (fine-grained reader precedence)</td></tr>
+  </table>
+</section>
+
+<!-- 2 -->
+<section id="s2">
+  <h2><span class="no">02</span>Prerequisites</h2>
+  <ol>
+    <li><strong>BigQuery edition</strong> — data-policy masking requires the query project to be on <strong>BigQuery Enterprise or Enterprise Plus</strong>. Column-level access control alone (allow/deny) is more broadly available. Verify the edition first; this is the most common blocker.</li>
+    <li><strong>Enable APIs</strong> — BigQuery, BigQuery Data Policy, Data Catalog.</li>
+    <li><strong>Implementer permissions</strong> — <code class="inline">roles/datacatalog.categoryAdmin</code>, <code class="inline">roles/bigquerydatapolicy.admin</code>, <code class="inline">roles/bigquery.dataOwner</code> on target datasets.</li>
+    <li><strong>Location discipline</strong> — the taxonomy must live in the <strong>same region</strong> as the datasets (e.g., <code class="inline">asia-south1</code>). Multi-region estates need parallel taxonomies synced via Terraform.</li>
+    <li><strong>Google Groups, not users</strong> — create <code class="inline">pii-raw-readers@</code> and <code class="inline">pii-masked-readers@</code> up front; all grants go to groups.</li>
+    <li><strong>Google identities</strong> — per-user masking through Looker needs each user to hold a Cloud Identity / Workspace account. See §8 for the SAML interaction.</li>
+  </ol>
+<pre>gcloud services enable bigquery.googleapis.com \
+  bigquerydatapolicy.googleapis.com \
+  datacatalog.googleapis.com</pre>
+</section>
+
+<!-- 3 -->
+<section id="s3">
+  <h2><span class="no">03</span>Step 1 — Design the classification taxonomy</h2>
+  <p>Design on paper before creating anything, mirroring the organizational data classification policy:</p>
+<pre>data_classification (taxonomy)
+├── high_confidential
+│   ├── pii_direct_identifiers     → email, phone, full_name
+│   ├── pii_government_ids         → PAN, Aadhaar, passport_no
+│   └── financial_sensitive        → card_number, bank_account
+└── internal
+    └── quasi_identifiers          → dob, pincode, ip_address</pre>
+  <ul>
+    <li><strong>Tag by masking behavior, not by table.</strong> Columns that mask the same way share a tag, because the masking rule attaches to the tag. Email-mask and last-four need different tags.</li>
+    <li><strong>Hierarchy = inheritance of access.</strong> Fine-grained reader on <code class="inline">high_confidential</code> grants all children. Use deliberately — DPO group at the top, analysts at leaf nodes only.</li>
+  </ul>
+</section>
+
+<!-- 4 -->
+<section id="s4">
+  <h2><span class="no">04</span>Step 2 — Create the taxonomy and policy tags</h2>
+  <h3>4.1 gcloud</h3>
+<pre>gcloud data-catalog taxonomies create \
+  --location=asia-south1 \
+  --display-name="data_classification" \
+  --description="Org-wide data classification" \
+  --activated-policy-types=FINE_GRAINED_ACCESS_CONTROL</pre>
+  <div class="warn"><b>⚠ FINE_GRAINED_ACCESS_CONTROL is critical</b> — without it, tags are cosmetic labels with no enforcement.</div>
+<pre>TAXONOMY="projects/mycompany-prj/locations/asia-south1/taxonomies/1234567890"
+
+gcloud data-catalog taxonomies policy-tags create \
+  --taxonomy=$TAXONOMY --display-name="pii_direct_identifiers"
+
+gcloud data-catalog taxonomies policy-tags create \
+  --taxonomy=$TAXONOMY --display-name="pii_government_ids"</pre>
+  <h3>4.2 Terraform (recommended for production)</h3>
+<pre>resource "google_data_catalog_taxonomy" "classification" {
+  provider               = google-beta
+  region                 = "asia-south1"
+  display_name           = "data_classification"
+  activated_policy_types = ["FINE_GRAINED_ACCESS_CONTROL"]
+}
+
+resource "google_data_catalog_policy_tag" "pii_gov_ids" {
+  provider     = google-beta
+  taxonomy     = google_data_catalog_taxonomy.classification.id
+  display_name = "pii_government_ids"
+}</pre>
+  <div class="warn"><b>⚠ Terraform from day one.</b> Tag resource names contain generated numeric IDs; recreating a taxonomy manually breaks every column reference.</div>
+</section>
+
+<!-- 5 -->
+<section id="s5">
+  <h2><span class="no">05</span>Step 3 — Create data policies (masking rules)</h2>
+  <p>One data policy per (policy tag × masking rule). Predefined rules:</p>
+  <table>
+    <tr><th>Rule</th><th>STRING behavior</th><th>Notes</th></tr>
+    <tr><td><code class="inline">ALWAYS_NULL</code></td><td>Returns NULL</td><td>Breaks COUNT(col); NULLs vanish from aggregations — beware silent metric changes</td></tr>
+    <tr><td><code class="inline">DEFAULT_MASKING_VALUE</code></td><td>"" · 0 for numerics · epoch for dates</td><td>Safest for dashboards that must not error</td></tr>
+    <tr><td><code class="inline">SHA256</code></td><td>Deterministic hash</td><td>Joins &amp; COUNT(DISTINCT) still work across tables — use for FK-like PII such as email</td></tr>
+    <tr><td><code class="inline">EMAIL_MASK</code></td><td>XXXXX@domain.com</td><td>Preserves domain for domain-level analytics</td></tr>
+    <tr><td><code class="inline">LAST_FOUR_CHARACTERS</code></td><td>XXXXXX1234</td><td>Classic for PAN / card numbers</td></tr>
+    <tr><td><code class="inline">FIRST_FOUR_CHARACTERS</code></td><td>ABCDXXXXXX</td><td></td></tr>
+    <tr><td><code class="inline">DATE_YEAR_MASK</code></td><td>Keeps year, zeroes month/day</td><td>DOB → age-band analysis survives</td></tr>
+  </table>
+<pre>bq mk --data_policy \
+  --location=asia-south1 \
+  --data_policy_type=DATA_MASKING_POLICY \
+  --policy_tag="$TAXONOMY/policyTags/1111" \
+  --predefined_expression=LAST_FOUR_CHARACTERS \
+  pan_mask_last4
+
+bq mk --data_policy \
+  --location=asia-south1 \
+  --data_policy_type=DATA_MASKING_POLICY \
+  --policy_tag="$TAXONOMY/policyTags/2222" \
+  --predefined_expression=SHA256 \
+  email_mask_hash</pre>
+  <h3>5.1 Custom masking routines</h3>
+  <p>When predefined rules don't fit (e.g., Indian phone format <code class="inline">+91-98XXX-XXX21</code>), register a SQL UDF as the policy's routine:</p>
+<pre>CREATE OR REPLACE FUNCTION governance.mask_phone(val STRING)
+RETURNS STRING
+AS (CONCAT(SUBSTR(val, 1, 6), 'XXX-XX', SUBSTR(val, -2)));</pre>
+  <p>The UDF must be deterministic, single-argument, with matching input/output type — verify current constraints in Google documentation when building one.</p>
+  <h3>5.2 Multiple policies per tag</h3>
+  <p>A tag can hold several data policies (SHA-256 for one reader group, nullify for another), each with its own maskedReader grants — this serves <strong>different masked shapes to different audiences</strong> from the same column.</p>
+</section>
+
+<!-- 6 -->
+<section id="s6">
+  <h2><span class="no">06</span>Step 4 — Attach policy tags to columns</h2>
+  <p>Three equivalent methods; enforcement is immediate on save; a column carries <strong>one</strong> tag only.</p>
+  <h3>6.1 Console</h3>
+  <p>Table → Edit schema → select column → Add policy tag.</p>
+  <h3>6.2 Schema JSON (repeatable)</h3>
+<pre>bq show --schema --format=prettyjson crm.customers &gt; schema.json
+<span class="c"># edit the sensitive columns:</span>
+{
+  "name": "pan_number",
+  "type": "STRING",
+  "mode": "NULLABLE",
+  "policyTags": {
+    "names": [
+      "projects/mycompany-prj/locations/asia-south1/taxonomies/1234567890/policyTags/1111"
+    ]
+  }
+}
+
+bq update crm.customers schema.json</pre>
+  <h3>6.3 DDL</h3>
+<pre>ALTER TABLE crm.customers
+ALTER COLUMN pan_number
+SET OPTIONS (
+  policy_tags = ['projects/.../policyTags/1111']
+);</pre>
+  <h3>6.4 Tagging at scale</h3>
+  <p>For hundreds of tables, don't tag by hand. Use <strong>Sensitive Data Protection (DLP) discovery</strong> to classify columns into infoTypes, then map infoTypes → policy tags via a script or Dataplex automatic tagging. Even a simple pipeline — DLP inspection job → results table → <code class="inline">tables.patch</code> script — beats manual tagging and catches PII quietly added to a "safe" table.</p>
+</section>
+
+<!-- 7 -->
+<section id="s7">
+  <h2><span class="no">07</span>Step 5 — Grant IAM: who sees raw, who sees masked</h2>
+<pre><span class="c"># RAW readers – grant on the POLICY TAG</span>
+gcloud data-catalog taxonomies policy-tags add-iam-policy-binding \
+  "$TAXONOMY/policyTags/1111" \
+  --member="group:pii-raw-readers@mycompany.com" \
+  --role="roles/datacatalog.categoryFineGrainedReader"
+
+<span class="c"># MASKED readers – grant on the DATA POLICY</span>
+bq add-iam-policy-binding \
+  --data_policy=pan_mask_last4 \
+  --location=asia-south1 \
+  --member="group:analysts@mycompany.com" \
+  --role="roles/bigquerydatapolicy.maskedReader"</pre>
+  <p>Confirm the taxonomy's <strong>"Enforce access control"</strong> toggle is ON — it is the runtime switch for the whole taxonomy.</p>
+  <div class="warn"><b>⚠ Precedence:</b> a principal holding both roles sees RAW data. Audit for accidental double-grants.</div>
+</section>
+
+<!-- 8 -->
+<section id="s8">
+  <h2><span class="no">08</span>Step 6 — Looker integration in a SAML environment</h2>
+  <h3>8.1 Two authentication layers — do not conflate them</h3>
+  <p><strong>SAML</strong> governs how users <strong>log in to Looker</strong> — the IdP asserts identity and group membership to Looker. It says nothing about how Looker authenticates to BigQuery.</p>
+  <p><strong>The BigQuery connection</strong> has its own credential: a shared <strong>service account</strong> or per-user <strong>Google OAuth</strong>. Masking is decided by the identity BigQuery sees on the query — the connection identity, not the SAML identity.</p>
+  <table>
+    <tr><th>Layer</th><th>Protocol / mechanism</th><th>Decides</th></tr>
+    <tr><td>User → Looker</td><td>SAML (IdP)</td><td>Who can enter Looker; which Looker groups/roles they get</td></tr>
+    <tr><td>Looker → BigQuery</td><td>Service account key OR per-user Google OAuth</td><td>Which identity BigQuery evaluates masking against</td></tr>
+  </table>
+  <p>These layers <strong>coexist</strong>. SAML login does not prevent OAuth on the connection — a user logs into Looker via SAML, and separately (one time) authorizes the BigQuery connection with their Google identity.</p>
+
+  <h3>8.2 Decision point: does every user have a Google identity?</h3>
+  <ul>
+    <li><strong>Yes — organization on Google Workspace / Cloud Identity</strong> (typical when the IdP federates Google too): use <strong>Path A — OAuth passthrough</strong>. Best outcome; identity flows end-to-end.</li>
+    <li><strong>No — IdP users have no Google accounts</strong>: OAuth passthrough is impossible. Use <strong>Path B — two service-account connections</strong>, with SAML groups carrying entitlement inside Looker.</li>
+  </ul>
+
+  <h3>8.3 Path A — SAML login + per-user OAuth on the connection (preferred)</h3>
+  <ol>
+    <li>In GCP, create an <strong>OAuth client ID</strong> (Web application). Redirect URI: <code class="inline">https://&lt;looker-host&gt;/external_oauth/redirect</code></li>
+    <li>Looker: Admin → Connections → BigQuery connection → Authentication: <strong>OAuth</strong> → paste client ID + secret.</li>
+    <li>Each user gets a one-time Google sign-in prompt on first query; thereafter their queries run <strong>as their own Google identity</strong>, and §7's IAM applies per person automatically.</li>
+    <li>Result: the <strong>same dashboard</strong> shows raw values to <code class="inline">pii-raw-readers@</code> members and masked values to everyone else — zero LookML duplication.</li>
+  </ol>
+  <p><strong>Operational consequences:</strong></p>
+  <ul>
+    <li><strong>PDTs / datagroups</strong> still use a service-account credential (configured separately). If PDTs must contain real values, that SA must be a raw reader — and the PDT dataset then holds materialized raw PII and must itself be tagged and locked. Otherwise PDT output is permanently masked. Decide explicitly.</li>
+    <li><strong>Caching fragments per user</strong> — expect higher BigQuery spend; budget or reduce query variety.</li>
+    <li><strong>Scheduled deliveries</strong> run under the schedule owner's OAuth grant — test schedules owned by masked-tier users.</li>
+    <li><strong>Identity match</strong>: the Google account email must equal the Looker/SAML email. Align the SAML NameID/email attribute with the Google primary email — mismatches map OAuth grants to the wrong (or no) IAM identity.</li>
+  </ul>
+
+  <h3>8.4 Path B — SAML groups + two service-account connections</h3>
+  <ol>
+    <li>Create <code class="inline">looker-svc-masked</code> (maskedReader only) and <code class="inline">looker-svc-raw</code> (fineGrainedReader on required tags).</li>
+    <li>Create two Looker connections, one per service account.</li>
+    <li>Sensitive model → raw connection; general model → masked connection.</li>
+    <li>In Looker's SAML settings, enable <strong>group mirroring</strong>: IdP groups arrive with the assertion and map to Looker groups.</li>
+    <li>Mirrored IdP group (e.g., "PII-Analysts") → Looker group → restricted role whose <strong>model set</strong> contains the sensitive model. Everyone else gets only the general model.</li>
+    <li>Joiner/mover/leaver becomes fully IdP-driven — removing the user from the IdP group revokes raw access at next login, with no manual Looker administration.</li>
+  </ol>
+  <p>Trade-offs: coarser than Path A (entitlement is per-connection, not per-query identity), two models to maintain, and BigQuery audit logs show the service account rather than the human — correlate with Looker System Activity to attribute queries.</p>
+
+  <h3>8.5 Common to both paths</h3>
+  <ul>
+    <li>Assign the <strong>"PII Viewer – No Download"</strong> permission set (§10.3) to anyone who can see raw values — masking controls what values look like; Looker permissions control whether they leave.</li>
+    <li>Use <strong>SAML group mirroring for all role assignment</strong> regardless of path, so access reviews happen in the IdP, not in Looker.</li>
+  </ul>
+</section>
+
+<!-- 9 -->
+<section id="s9">
+  <h2><span class="no">09</span>Step 7 — Test with three identities (do not skip)</h2>
+<pre>SELECT customer_id, email, pan_number FROM crm.customers LIMIT 5;</pre>
+  <p>Run as each persona (three test accounts, or <code class="inline">bq query --impersonate_service_account</code>):</p>
+  <table>
+    <tr><th>Identity</th><th>email</th><th>pan_number</th></tr>
+    <tr><td>pii-raw-reader</td><td class="raw">john@acme.com</td><td class="raw">ABCDE1234F</td></tr>
+    <tr><td>analyst (masked)</td><td class="masked">a1b2c3… (sha256)</td><td class="masked">XXXXXX234F</td></tr>
+    <tr><td>no grants</td><td class="deny">query errors on column</td><td class="deny">query errors on column</td></tr>
+  </table>
+  <p><strong>Also test the sneaky paths:</strong></p>
+  <ul>
+    <li><code class="inline">SELECT *</code> as each identity (see §10.1 for the breakage this causes).</li>
+    <li><strong>Filters on masked columns</strong> — for masked readers, masking applies before WHERE evaluates, so <code class="inline">WHERE email = 'john@acme.com'</code> compares against the masked value. Verify dashboard filters aren't silently matching nothing.</li>
+    <li><strong>CREATE TABLE AS SELECT</strong> as a masked reader — the new table physically contains masked values. Good (no leak), but downstream tables built by under-privileged service accounts get permanently masked data. <strong>ELT service accounts must be raw readers</strong>, and their output datasets must be tagged.</li>
+  </ul>
+</section>
+
+<!-- 10 -->
+<section id="s10">
+  <h2><span class="no">10</span>Step 8 — Looker-side hardening</h2>
+  <h3>10.1 Solve the SELECT * / dashboard-breakage problem</h3>
+  <p>With 90 open + 10 tagged columns, an ungranted user's <code class="inline">SELECT *</code> fails on column-level ACL. Mitigations, in order of preference:</p>
+  <ol>
+    <li><strong>Grant maskedReader broadly</strong> so tagged columns degrade to masked values instead of erroring; reserve "no access at all" for truly restricted tags. Keeps every dashboard functional.</li>
+    <li><strong>Gate sensitive dimensions with <code class="inline">required_access_grants</code></strong> in LookML so Looker never generates SQL referencing them for unentitled users — the field picker doesn't even advertise their existence.</li>
+    <li><strong>Authorized views</strong> exposing only the 90 open columns for legacy / raw-SQL consumers.</li>
+  </ol>
+  <p>Do 1 + 2 together: the warehouse guarantees values; Looker curates the experience.</p>
+  <h3>10.2 LookML pattern</h3>
+<pre>access_grant: pii_viewer {
+  user_attribute: pii_access
+  allowed_values: ["yes"]
+}
+
+dimension: pan_number {
+  required_access_grants: [pii_viewer]
+  sql: ${TABLE}.pan_number ;;
+}</pre>
+  <p>Populate <code class="inline">pii_access</code> from the mirrored SAML group so it stays IdP-driven.</p>
+  <h3>10.3 The "PII Viewer – No Download" role</h3>
+  <p><strong>Include:</strong> <code class="inline">access_data</code>, <code class="inline">see_lookml_dashboards</code>, <code class="inline">see_looks</code>, <code class="inline">see_user_dashboards</code>, <code class="inline">clear_cache_refresh</code>, <code class="inline">see_drill_overlay</code> (<code class="inline">mobile_app_access</code> optional).</p>
+  <p><strong>Exclude every export path:</strong> <code class="inline">download_with_limit</code>, <code class="inline">download_without_limit</code>, <code class="inline">schedule_look_emails</code>, <code class="inline">schedule_external_look_emails</code>, <code class="inline">schedule_without_limit</code>, <code class="inline">send_to_s3</code>, <code class="inline">send_to_sftp</code>, <code class="inline">send_outgoing_webhook</code>, <code class="inline">send_to_integration</code>, <code class="inline">create_public_looks</code>, <code class="inline">use_sql_runner</code>.</p>
+  <div class="warn"><b>⚠ Screens can be screenshotted.</b> For data that must never leave (full card numbers, raw government IDs), the correct answer is usually that it doesn't belong in a BI tool — show a masked variant and route rare raw-value needs to a separate, audited operational system.</div>
+</section>
+
+<!-- 11 -->
+<section id="s11">
+  <h2><span class="no">11</span>Operational hardening</h2>
+  <ul>
+    <li><strong>Audit:</strong> Cloud Audit Logs record every query touching tagged columns. Combine region <code class="inline">INFORMATION_SCHEMA.JOBS</code> with tag metadata to build a "who touched PII this week" dashboard — in Looker itself, on the raw connection.</li>
+    <li><strong>Alert on IAM changes</strong> to the taxonomy and data policies (log-based alert on <code class="inline">SetIamPolicy</code> for those resources). A silent fineGrainedReader grant is the biggest insider risk.</li>
+    <li><strong>Terraform everything</strong> — taxonomy, tags, data policies, IAM bindings — with PR review; manage tag attachments as schema-as-code in the dbt/Dataform layer.</li>
+    <li><strong>Quarterly access reviews</strong> of <code class="inline">pii-raw-readers@</code>; keep membership around a dozen humans plus named service accounts. With SAML group mirroring, the review happens in the IdP.</li>
+    <li><strong>Copy/export paths:</strong> table copies and extracts by raw readers produce untagged raw copies. Constrain <code class="inline">bigquery.tables.export</code> and dataset-copy rights; consider <strong>VPC Service Controls</strong> if exfiltration is a formal threat.</li>
+    <li><strong>Landing zones:</strong> tag columns in Datastream/ELT landing datasets too, not only curated marts — PII is PII the moment it lands.</li>
+    <li><strong>Email domain allowlist</strong> in Looker so deliveries can't reach personal addresses; grant <code class="inline">schedule_external_look_emails</code> to no one outside a small exception group.</li>
+  </ul>
+</section>
+
+<!-- 12 -->
+<section id="s12">
+  <h2><span class="no">12</span>Rollout plan</h2>
+  <table>
+    <tr><th>Phase</th><th>Activities</th></tr>
+    <tr><td><strong>Week 1</strong></td><td>Taxonomy + tags in Terraform; DLP discovery scan to inventory sensitive columns across datasets.</td></tr>
+    <tr><td><strong>Week 2</strong></td><td>Attach tags in a non-prod copy; create data policies; run the three-identity matrix and every masking function against real dashboard queries (watch NULL vs default-value effects on metrics).</td></tr>
+    <tr><td><strong>Week 3</strong></td><td>Grant maskedReader broadly and fineGrainedReader to the small raw group; attach tags in production during a change window; smoke-test top dashboards.</td></tr>
+    <tr><td><strong>Week 4</strong></td><td>Enable OAuth on the connection (Path A) or stand up the second connection (Path B); SAML group mirroring → roles → user attributes; <code class="inline">required_access_grants</code> in LookML; assign the no-download role; audit dashboard + IAM alerts live.</td></tr>
+  </table>
+  <div class="principle">End state: one physical copy of data · identity-aware masking in the engine · SAML-driven entitlements flowing into Looker · LookML hiding sensitive fields · roles blocking export · logs watching everything.</div>
+</section>
+
+<!-- 13 -->
+<section id="s13">
+  <h2><span class="no">13</span>Go-live checklist</h2>
+  <table class="check">
+    <tr><th>#</th><th>Check</th><th>Owner</th></tr>
+    <tr><td>1</td><td>BigQuery Enterprise / Enterprise+ edition confirmed on query project</td><td>Platform</td></tr>
+    <tr><td>2</td><td>Taxonomy region matches dataset region(s)</td><td>Platform</td></tr>
+    <tr><td>3</td><td>Taxonomy "Enforce access control" toggle ON</td><td>Platform</td></tr>
+    <tr><td>4</td><td>All sensitive columns tagged — DLP scan shows no untagged PII</td><td>Data Gov</td></tr>
+    <tr><td>5</td><td>Data policies created; masking functions validated against metrics</td><td>Data Gov</td></tr>
+    <tr><td>6</td><td>fineGrainedReader limited to pii-raw-readers@ group only</td><td>Security</td></tr>
+    <tr><td>7</td><td>maskedReader granted to analyst groups; SELECT * works for them</td><td>Platform</td></tr>
+    <tr><td>8</td><td>Three-identity test matrix passed (raw / masked / denied)</td><td>QA</td></tr>
+    <tr><td>9</td><td>SAML email = Google identity email verified for pilot users</td><td>IT</td></tr>
+    <tr><td>10</td><td>OAuth enabled on connection (Path A) or dual connections live (Path B)</td><td>BI</td></tr>
+    <tr><td>11</td><td>PDT service-account decision documented; PDT dataset tagged if raw</td><td>BI</td></tr>
+    <tr><td>12</td><td>required_access_grants live on all sensitive dimensions</td><td>BI</td></tr>
+    <tr><td>13</td><td>"PII Viewer – No Download" role assigned via mirrored SAML group</td><td>BI</td></tr>
+    <tr><td>14</td><td>Scheduled deliveries tested under masked-tier owner</td><td>BI</td></tr>
+    <tr><td>15</td><td>Audit dashboard + SetIamPolicy alerts live</td><td>Security</td></tr>
+    <tr><td>16</td><td>Quarterly access-review calendar entry created</td><td>Security</td></tr>
+  </table>
+</section>
+
+<footer>bigquery dynamic data masking runbook · v1.0 · internal · print-ready (Ctrl/Cmd+P)</footer>
+
+</main>
+</div>
+
+<script>
+// active TOC highlight on scroll
+const links=[...document.querySelectorAll('nav.toc a')];
+const secs=links.map(a=>document.querySelector(a.getAttribute('href')));
+const obs=new IntersectionObserver(es=>{
+  es.forEach(e=>{
+    if(e.isIntersecting){
+      links.forEach(l=>l.classList.remove('active'));
+      const i=secs.indexOf(e.target);
+      if(i>-1)links[i].classList.add('active');
+    }
+  });
+},{rootMargin:'-20% 0px -70% 0px'});
+secs.forEach(s=>s&&obs.observe(s));
+</script>
+</body>
+</html>
