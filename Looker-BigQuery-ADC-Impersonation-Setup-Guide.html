@@ -1,0 +1,1729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Looker to BigQuery: Keyless Authentication with ADC and Service Account Impersonation (BIAAS-6816)</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#18202b; --muted:#5a6675; --line:#dfe3e9;
+  --brand:#0b5cad; --brand-soft:#e6f0fa;
+  --ok:#17794a; --ok-soft:#e4f4ec;
+  --warn:#9a5b00; --warn-soft:#fdf1dc;
+  --bad:#b3261e; --bad-soft:#fbe9e7;
+  --info:#5b3fa8; --info-soft:#efeafa;
+  --code-bg:#0f1722; --code-ink:#e3e9f1;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#10151c; --panel:#18202b; --ink:#e7ecf2; --muted:#9aa7b6; --line:#2b3644;
+    --brand:#6db1f5; --brand-soft:#16293d;
+    --ok:#5fd09a; --ok-soft:#12301f;
+    --warn:#f0b455; --warn-soft:#33270f;
+    --bad:#ff8a80; --bad-soft:#3a1816;
+    --info:#b7a2f2; --info-soft:#241d3d;
+    --code-bg:#0a0f16; --code-ink:#dde5ee;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:0 16px 64px}
+header.top{background:var(--panel);border-bottom:1px solid var(--line);padding:28px 16px 20px}
+header.top .inner{max-width:980px;margin:0 auto}
+.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--brand);font-weight:700}
+h1{font-size:26px;line-height:1.25;margin:6px 0 10px}
+h2{font-size:21px;margin:44px 0 12px;padding-top:12px;border-top:2px solid var(--line)}
+h3{font-size:17px;margin:26px 0 8px}
+h4{font-size:15px;margin:18px 0 6px}
+p{margin:10px 0}
+.lead{color:var(--muted);font-size:16px;margin:0}
+a{color:var(--brand)}
+nav.toc{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);
+  overflow-x:auto;white-space:nowrap;padding:8px 16px;-webkit-overflow-scrolling:touch}
+nav.toc a{display:inline-block;font-size:13px;text-decoration:none;color:var(--ink);
+  background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 11px;margin-right:6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin:14px 0}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.call{border-left:4px solid var(--brand);background:var(--brand-soft);border-radius:6px;padding:12px 14px;margin:14px 0}
+.call.ok{border-color:var(--ok);background:var(--ok-soft)}
+.call.warn{border-color:var(--warn);background:var(--warn-soft)}
+.call.bad{border-color:var(--bad);background:var(--bad-soft)}
+.call.info{border-color:var(--info);background:var(--info-soft)}
+.call strong:first-child{display:block;margin-bottom:2px}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.03em;border-radius:4px;padding:2px 7px;
+  vertical-align:middle;white-space:nowrap}
+.tag.doc{background:var(--ok-soft);color:var(--ok)}
+.tag.poc{background:var(--warn-soft);color:var(--warn)}
+.tag.lbg{background:var(--info-soft);color:var(--info)}
+.tag.fix{background:var(--bad-soft);color:var(--bad)}
+.tablewrap{overflow-x:auto;margin:12px 0;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;min-width:620px;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:9px 11px;border-bottom:1px solid var(--line)}
+th{background:var(--brand-soft);font-size:13px}
+tr:last-child td{border-bottom:0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;
+  background:var(--brand-soft);padding:1px 5px;border-radius:4px;word-break:break-word}
+pre{background:var(--code-bg);color:var(--code-ink);padding:14px;border-radius:8px;overflow-x:auto;
+  font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:10px 0}
+pre code{background:none;padding:0;color:inherit;font-size:inherit;word-break:normal}
+.c{color:#8fa3b8}
+ol.steps{counter-reset:s;list-style:none;padding:0;margin:0}
+ol.steps>li{counter-increment:s;position:relative;padding:0 0 4px 46px;margin:22px 0}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;
+  background:var(--brand);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+ol.steps>li>h3{margin-top:2px}
+ul.check{list-style:none;padding-left:0}
+ul.check li{padding-left:28px;position:relative;margin:7px 0}
+ul.check li::before{content:"☐";position:absolute;left:4px;top:-1px;color:var(--brand);font-size:17px}
+.verdict{font-weight:700}
+.verdict.ok{color:var(--ok)} .verdict.warn{color:var(--warn)} .verdict.bad{color:var(--bad)}
+figure{margin:16px auto;max-width:460px}
+figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:6px}
+svg text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;fill:var(--ink)}
+svg .box{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+svg .boxb{fill:var(--brand-soft);stroke:var(--brand);stroke-width:1.5}
+svg .boxg{fill:var(--ok-soft);stroke:var(--ok);stroke-width:1.5}
+svg .boxr{fill:var(--bad-soft);stroke:var(--bad);stroke-width:1.5}
+svg .ar{stroke:var(--muted);stroke-width:1.6;fill:none}
+svg .arr{stroke:var(--bad);stroke-width:1.6;fill:none;stroke-dasharray:5 4}
+svg .sm{font-size:11px;fill:var(--muted)}
+svg .b{font-weight:700;font-size:13px}
+footer{color:var(--muted);font-size:13px;margin-top:40px;border-top:1px solid var(--line);padding-top:14px}
+.tl{list-style:none;margin:14px 0 14px 8px;padding:0;border-left:3px solid var(--brand)}
+.tl li{position:relative;padding:0 0 16px 20px}
+.tl li::before{content:"";position:absolute;left:-9px;top:6px;width:13px;height:13px;border-radius:50%;background:var(--brand);border:2px solid var(--panel)}
+.tl .t{display:block;font:700 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--brand)}
+.tl li.good::before{background:var(--ok)} .tl li.stop::before{background:var(--bad)}
+.mock{border:1px solid var(--line);border-radius:10px;background:var(--panel);max-width:520px;margin:14px auto;overflow:hidden}
+.mock .bar{background:#0b5cad;color:#fff;padding:9px 12px;font-size:13px;font-weight:700}
+.mock .row{padding:8px 12px;border-top:1px solid var(--line)}
+.mock label{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.mock .val{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:5px;padding:6px 8px;margin-top:3px;background:var(--bg);word-break:break-all}
+.mock .val.hl{border-color:var(--ok);background:var(--ok-soft)}
+.mock .val.gone{text-decoration:line-through;color:var(--bad);border-color:var(--bad);background:var(--bad-soft)}
+.mock .hint{font-size:12px;color:var(--muted);margin-top:3px}
+.outlabel{font-size:12px;color:var(--muted);margin:10px 0 -6px;font-weight:600}
+pre.out{background:var(--panel);color:var(--ink);border:1px dashed var(--muted)}
+details{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0}
+summary{font-weight:600;cursor:pointer}
+details p:last-child{margin-bottom:2px}
+figure.wide{max-width:520px}
+dl.gloss dt{font-weight:700;margin-top:12px}
+dl.gloss dd{margin:2px 0 0 0;color:var(--muted)}
+.who{border-top:4px solid var(--brand)}
+.who.g{border-top-color:var(--ok)} .who.s{border-top-color:var(--info)} .who.x{border-top-color:var(--muted)}
+.who ul{margin:6px 0 0;padding-left:18px}
+svg .per{fill:none;stroke:var(--info);stroke-width:1.6;stroke-dasharray:7 5}
+svg .t11{font-size:11px}
+@media print{nav.toc{display:none} body{background:#fff} .card,.tablewrap{break-inside:avoid}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="inner">
+    <div class="eyebrow">BIAAS-6816 · Technical spike · Setup guide</div>
+    <h1>Looker to BigQuery without keys: Application Default Credentials with service account impersonation</h1>
+    <p class="lead">What the pattern is, what must be in place before you start, how to set it up step by step, how to prove it in INT, and what to tell security. Written to be pasted into Confluence as the spike output.</p>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Sections">
+  <a href="#summary">Summary</a>
+  <a href="#concept">Concept</a>
+  <a href="#flow">How it works</a>
+  <a href="#answers">The 5 questions</a>
+  <a href="#corrections">Corrections</a>
+  <a href="#before">Before setup</a>
+  <a href="#setup">Setup steps</a>
+  <a href="#terraform">Terraform</a>
+  <a href="#vpcsc">VPC-SC</a>
+  <a href="#tests">INT test plan</a>
+  <a href="#migrate">Migration</a>
+  <a href="#limits">Limits &amp; risks</a>
+  <a href="#governance">Security sign-off</a>
+  <a href="#ac">Acceptance criteria</a>
+  <a href="#reco">Recommendation</a>
+  <a href="#trouble">Troubleshooting</a>
+  <a href="#faq">FAQ</a>
+  <a href="#glossary">Glossary</a>
+  <a href="#keyless">Agent &amp; keyless connection</a>
+  <a href="#sources">Sources</a>
+</nav>
+
+<div class="wrap">
+
+<!-- ============================================================ -->
+<h2 id="summary">1. Summary</h2>
+
+<div class="call ok">
+  <strong>Recommendation: proceed to a proof of concept in INT.</strong>
+  The pattern is a documented, native feature of Looker (Google Cloud core) for BigQuery Standard SQL connections. It removes static JSON keys, keeps one service account per use case, and lets the central Looker identity hold no BigQuery data access. Nothing found in this spike blocks a PoC. Three items need confirming in INT before production: VPC Service Controls behaviour, what the central Looker service agent's existing role already allows, and who inside Looker is allowed to create or edit connections.
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h4 style="margin-top:0">What changes</h4>
+    <p>The connection stops holding a JSON key. Looker's own Google-managed identity asks IAM for a one-hour token for the use-case service account each time it needs one.</p>
+  </div>
+  <div class="card">
+    <h4 style="margin-top:0">What stays the same</h4>
+    <p>One service account per use case, the same dataset permissions, the same connection names, the same LookML. BigQuery still sees the use-case service account as the caller.</p>
+  </div>
+  <div class="card">
+    <h4 style="margin-top:0">What goes away</h4>
+    <p>Key generation, key storage, key hand-offs between teams, rotation, and the security exception that each static key needs.</p>
+  </div>
+</div>
+
+<p>Throughout this guide each statement carries one of these labels so you can see how firm it is:</p>
+<p>
+  <span class="tag doc">GOOGLE DOCS</span> stated in current Google documentation ·
+  <span class="tag poc">VERIFY IN INT</span> reasoned from how IAM works, must be proven in the PoC ·
+  <span class="tag lbg">LBG INTERNAL</span> only your security or platform teams can answer ·
+  <span class="tag fix">CORRECTION</span> differs from the findings gathered so far
+</p>
+
+<!-- ============================================================ -->
+<h2 id="concept">2. The concept in plain words</h2>
+
+<h3>Today: a copied house key</h3>
+<p>Each use-case team creates a service account, downloads a JSON key for it, and pastes that key into a Looker connection. The key is a long-lived password in a file. Whoever has a copy of the file can act as that service account from anywhere until someone rotates or deletes the key. That is why the CSO restricts it and why each one needs an exception.</p>
+
+<h3>Proposed: a front desk that issues one-hour visitor passes</h3>
+<p>Looker (Google Cloud core) already has its own identity, created and managed by Google, called the <strong>Looker service agent</strong>. Nobody can download a key for it. With Application Default Credentials (ADC), Looker authenticates as that agent. With <strong>impersonation</strong> added, the agent does not query BigQuery itself. It asks IAM: "give me a short-lived token for the Mortgages service account". IAM checks one thing: has the Mortgages service account explicitly allowed the Looker agent to do that? If yes, IAM issues a token that expires in about an hour. Looker uses that token to run the query.</p>
+
+<div class="call">
+  <strong>Three terms to keep straight</strong>
+  <b>ADC</b> means "use the identity the platform is already running as" instead of a key file.
+  <b>Impersonation</b> means one identity obtaining a short-lived token for another.
+  <b>Service Account Token Creator</b> is the IAM role that permits impersonation, and it is granted <em>on the target service account</em>, not on a project.
+</div>
+
+<h3>Worked example used in this guide</h3>
+<p>All names below are illustrative. Replace them with your own.</p>
+<div class="tablewrap"><table>
+<tr><th>Item</th><th>Example value</th><th>Owner</th></tr>
+<tr><td>Looker host project (INT)</td><td><code>lbg-looker-int</code>, project number <code>111111111111</code></td><td>Central Looker platform team</td></tr>
+<tr><td>Central Looker service agent</td><td><code>service-111111111111@gcp-sa-looker.iam.gserviceaccount.com</code></td><td>Google-managed</td></tr>
+<tr><td>Use case A project</td><td><code>uc-mortgages-int</code></td><td>Mortgages team</td></tr>
+<tr><td>Use case A service account</td><td><code>sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com</code></td><td>Mortgages team</td></tr>
+<tr><td>Use case A datasets</td><td><code>mortgages_curated</code> (read), <code>looker_scratch_mortgages</code> (PDT writes)</td><td>Mortgages team</td></tr>
+<tr><td>Use case B (for negative tests)</td><td><code>uc-cards-int</code>, <code>sa-looker-cards@…</code>, <code>cards_curated</code></td><td>Cards team</td></tr>
+<tr><td>Looker connections</td><td><code>mortgages_bq</code>, <code>cards_bq</code></td><td>Central Looker platform team</td></tr>
+</table></div>
+
+<!-- ============================================================ -->
+<h3>Today and proposed, side by side</h3>
+
+<figure class="wide">
+<svg viewBox="0 0 360 430" role="img" aria-label="Comparison of static key flow and impersonation flow" width="100%">
+  <defs>
+    <marker id="a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:var(--muted)"/></marker>
+  </defs>
+  <text x="10" y="16" class="b" style="fill:var(--bad)">TODAY · static JSON key</text>
+
+  <rect class="box" x="10" y="28" width="100" height="46" rx="7"/>
+  <text x="60" y="48" text-anchor="middle" class="t11">Use-case team</text>
+  <text x="60" y="63" text-anchor="middle" class="sm">downloads a key</text>
+  <line class="ar" x1="110" y1="51" x2="126" y2="51" marker-end="url(#a2)"/>
+
+  <rect class="boxr" x="130" y="28" width="100" height="46" rx="7"/>
+  <text x="180" y="48" text-anchor="middle" class="t11" style="fill:var(--bad);font-weight:700">JSON key file</text>
+  <text x="180" y="63" text-anchor="middle" class="sm">a password in a file</text>
+  <line class="ar" x1="230" y1="51" x2="246" y2="51" marker-end="url(#a2)"/>
+
+  <rect class="box" x="250" y="28" width="100" height="46" rx="7"/>
+  <text x="300" y="48" text-anchor="middle" class="t11">Looker</text>
+  <text x="300" y="63" text-anchor="middle" class="sm">key pasted in</text>
+  <line class="ar" x1="300" y1="74" x2="300" y2="104" marker-end="url(#a2)"/>
+
+  <rect class="box" x="250" y="108" width="100" height="40" rx="7"/>
+  <text x="300" y="133" text-anchor="middle" class="t11">BigQuery</text>
+
+  <text x="10" y="100" class="sm" style="fill:var(--bad)">✗ copies end up in email, laptops, vaults</text>
+  <text x="10" y="117" class="sm" style="fill:var(--bad)">✗ valid for months or years until rotated</text>
+  <text x="10" y="134" class="sm" style="fill:var(--bad)">✗ works from anywhere, for anyone holding it</text>
+  <text x="10" y="151" class="sm" style="fill:var(--bad)">✗ one security exception per key</text>
+
+  <line x1="10" y1="172" x2="350" y2="172" style="stroke:var(--line);stroke-width:1.5"/>
+
+  <text x="10" y="196" class="b" style="fill:var(--ok)">PROPOSED · ADC + impersonation</text>
+
+  <rect class="box" x="10" y="208" width="100" height="46" rx="7"/>
+  <text x="60" y="228" text-anchor="middle" class="t11">Looker</text>
+  <text x="60" y="243" text-anchor="middle" class="sm">no key stored</text>
+  <line class="ar" x1="110" y1="231" x2="126" y2="231" marker-end="url(#a2)"/>
+
+  <rect class="box" x="130" y="208" width="100" height="46" rx="7"/>
+  <text x="180" y="228" text-anchor="middle" class="t11">Looker agent</text>
+  <text x="180" y="243" text-anchor="middle" class="sm">Google-managed</text>
+  <line class="ar" x1="230" y1="231" x2="246" y2="231" marker-end="url(#a2)"/>
+
+  <rect class="box" x="250" y="208" width="100" height="46" rx="7"/>
+  <text x="300" y="228" text-anchor="middle" class="t11">IAM</text>
+  <text x="300" y="243" text-anchor="middle" class="sm">"is this allowed?"</text>
+  <line class="ar" x1="300" y1="254" x2="300" y2="284" marker-end="url(#a2)"/>
+
+  <rect class="boxg" x="190" y="288" width="160" height="46" rx="7"/>
+  <text x="270" y="308" text-anchor="middle" class="t11" style="fill:var(--ok);font-weight:700">1-hour token</text>
+  <text x="270" y="323" text-anchor="middle" class="sm">as the use-case account</text>
+  <line class="ar" x1="190" y1="311" x2="134" y2="311" marker-end="url(#a2)"/>
+
+  <rect class="box" x="10" y="288" width="120" height="46" rx="7"/>
+  <text x="70" y="316" text-anchor="middle" class="t11">BigQuery</text>
+
+  <text x="10" y="362" class="sm" style="fill:var(--ok)">✓ nothing to download, store or hand over</text>
+  <text x="10" y="379" class="sm" style="fill:var(--ok)">✓ nothing to rotate; tokens expire by themselves</text>
+  <text x="10" y="396" class="sm" style="fill:var(--ok)">✓ only Looker's own identity can ask for a token</text>
+  <text x="10" y="413" class="sm" style="fill:var(--ok)">✓ data owner can switch access off in one command</text>
+</svg>
+<figcaption>The service account and its dataset permissions are the same in both halves. Only the way Looker proves it may act as that account changes.</figcaption>
+</figure>
+
+<h3>The three ways Looker can authenticate to BigQuery</h3>
+<p>ADC with impersonation sits between the two options teams already know. This table shows why it fits a centrally managed, multi-tenant platform.</p>
+<div class="tablewrap"><table>
+<tr><th style="width:22%"></th><th>Service account + JSON key (today)</th><th>ADC + impersonation (proposed)</th><th>OAuth (per user)</th></tr>
+<tr><td><strong>Secret to manage</strong></td><td>Key file per use case</td><td>None</td><td>OAuth client secret, once per instance</td></tr>
+<tr><td><strong>Who BigQuery sees</strong></td><td>Use-case service account</td><td>Use-case service account</td><td>The individual user</td></tr>
+<tr><td><strong>Rotation</strong></td><td>Manual</td><td>Automatic, about hourly</td><td>Automatic per user session</td></tr>
+<tr><td><strong>Isolation unit</strong></td><td>Connection</td><td>Connection</td><td>User</td></tr>
+<tr><td><strong>Per-user masking in BigQuery</strong></td><td>No</td><td>No</td><td>Yes</td></tr>
+<tr><td><strong>Looker result cache</strong></td><td>Shared across users</td><td>Shared across users</td><td>Per user only</td></tr>
+<tr><td><strong>Schedules and alerts</strong></td><td>Run unattended</td><td>Run unattended</td><td>Depend on the owner's login staying valid</td></tr>
+<tr><td><strong>Users need BigQuery IAM</strong></td><td>No</td><td>No</td><td>Yes, every user</td></tr>
+<tr><td><strong>Security exception</strong></td><td>Yes, per key</td><td>Expected none for keys</td><td>None for keys</td></tr>
+</table></div>
+<p>The proposed column keeps every operational property of today's setup and removes the key. That is why migration is mostly an authentication switch and not a redesign.</p>
+
+<h2 id="flow">3. How a query flows</h2>
+
+<figure>
+<svg viewBox="0 0 360 640" role="img" aria-label="Flow of a Looker query using impersonation" width="100%">
+  <defs>
+    <marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="currentColor" style="color:var(--muted)"/></marker>
+    <marker id="ahr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="currentColor" style="color:var(--bad)"/></marker>
+  </defs>
+
+  <rect class="box" x="20" y="8" width="290" height="50" rx="8"/>
+  <text x="165" y="30" text-anchor="middle" class="b">1 · Business user</text>
+  <text x="165" y="47" text-anchor="middle" class="sm">opens a dashboard in Looker</text>
+  <line class="ar" x1="165" y1="58" x2="165" y2="84" marker-end="url(#ah)"/>
+
+  <rect class="boxb" x="20" y="88" width="290" height="68" rx="8"/>
+  <text x="165" y="110" text-anchor="middle" class="b">2 · Looker connection "mortgages_bq"</text>
+  <text x="165" y="127" text-anchor="middle" class="sm">Auth: Application Default Credentials</text>
+  <text x="165" y="143" text-anchor="middle" class="sm">Impersonated SA: sa-looker-mortgages</text>
+  <line class="ar" x1="165" y1="156" x2="165" y2="182" marker-end="url(#ah)"/>
+
+  <rect class="box" x="20" y="186" width="290" height="68" rx="8"/>
+  <text x="165" y="208" text-anchor="middle" class="b">3 · Looker service agent (central)</text>
+  <text x="165" y="225" text-anchor="middle" class="sm">service-111111111111@gcp-sa-looker…</text>
+  <text x="165" y="241" text-anchor="middle" class="sm">no key exists · no BigQuery data roles</text>
+  <line class="ar" x1="165" y1="254" x2="165" y2="280" marker-end="url(#ah)"/>
+  <text x="172" y="272" class="sm">"token for sa-looker-mortgages, please"</text>
+
+  <rect class="box" x="20" y="284" width="290" height="68" rx="8"/>
+  <text x="165" y="306" text-anchor="middle" class="b">4 · IAM Service Account Credentials API</text>
+  <text x="165" y="323" text-anchor="middle" class="sm">checks: does the agent hold Token Creator</text>
+  <text x="165" y="339" text-anchor="middle" class="sm">on that one service account?</text>
+  <line class="ar" x1="165" y1="352" x2="165" y2="378" marker-end="url(#ah)"/>
+  <text x="172" y="370" class="sm">yes → access token, about 1 hour</text>
+
+  <rect class="boxg" x="20" y="382" width="290" height="68" rx="8"/>
+  <text x="165" y="404" text-anchor="middle" class="b">5 · Acting as sa-looker-mortgages</text>
+  <text x="165" y="421" text-anchor="middle" class="sm">Job User on billing project</text>
+  <text x="165" y="437" text-anchor="middle" class="sm">Data Viewer on mortgages_curated only</text>
+  <line class="ar" x1="165" y1="450" x2="165" y2="476" marker-end="url(#ah)"/>
+
+  <rect class="box" x="20" y="480" width="290" height="92" rx="8"/>
+  <text x="165" y="502" text-anchor="middle" class="b">6 · BigQuery</text>
+  <rect class="boxg" x="32" y="514" width="128" height="46" rx="6"/>
+  <text x="96" y="534" text-anchor="middle" class="sm" style="fill:var(--ok)">mortgages_curated</text>
+  <text x="96" y="550" text-anchor="middle" class="sm" style="fill:var(--ok)">allowed</text>
+  <rect class="boxr" x="170" y="514" width="128" height="46" rx="6"/>
+  <text x="234" y="534" text-anchor="middle" class="sm" style="fill:var(--bad)">cards_curated</text>
+  <text x="234" y="550" text-anchor="middle" class="sm" style="fill:var(--bad)">403 access denied</text>
+
+  <path class="arr" d="M310,220 H338 V526 H314" marker-end="url(#ahr)"/>
+  <text x="20" y="600" class="sm" style="fill:var(--bad)">- - -  Red dashed path: the central agent querying BigQuery</text>
+  <text x="20" y="616" class="sm" style="fill:var(--bad)">directly. Denied, because it holds no BigQuery data role.</text>
+</svg>
+<figcaption>One connection, one impersonated service account, one set of datasets.</figcaption>
+</figure>
+
+<p>Two properties of this flow matter for the security case:</p>
+<ul>
+  <li><strong>The permission to impersonate is granted by the use-case team, on their own service account.</strong> The central platform cannot reach a use case that has not opted in.</li>
+  <li><strong>BigQuery authorises the use-case service account, not the Looker agent.</strong> The token that reaches BigQuery represents only the last account in the chain. <span class="tag doc">GOOGLE DOCS</span></li>
+</ul>
+
+<h3>One query, second by second</h3>
+<p>An illustrative walkthrough. Priya, a Mortgages analyst, opens the "Arrears overview" dashboard at 09:02. Times are made up to show the order of events.</p>
+<ol class="tl">
+  <li><span class="t">09:02:00</span> Priya opens the dashboard. Looker checks its own permissions first: is Priya allowed to see this dashboard and this model? This part is unchanged.</li>
+  <li><span class="t">09:02:00</span> Looker sees the model uses connection <code>mortgages_bq</code>, which says: authenticate with ADC, impersonate <code>sa-looker-mortgages</code>.</li>
+  <li><span class="t">09:02:01</span> Looker, running as its service agent, calls the Service Account Credentials API: "generate an access token for <code>sa-looker-mortgages</code>".</li>
+  <li><span class="t">09:02:01</span> IAM looks at the allow policy attached to <code>sa-looker-mortgages</code>. It finds the Looker agent listed with Token Creator. Request approved. An audit log entry is written.</li>
+  <li class="good"><span class="t">09:02:01</span> IAM returns a token that is valid until about 10:02 and represents only <code>sa-looker-mortgages</code>.</li>
+  <li><span class="t">09:02:02</span> Looker submits the dashboard's SQL to BigQuery in project <code>uc-mortgages-int</code>, presenting that token.</li>
+  <li><span class="t">09:02:02</span> BigQuery checks: can <code>sa-looker-mortgages</code> create a job here (Job User)? Can it read <code>mortgages_curated</code> (Data Viewer)? Both yes. A second audit entry is written, naming the use-case account and recording the Looker agent as the delegator.</li>
+  <li class="good"><span class="t">09:02:05</span> Results come back. Looker caches them and renders the tiles.</li>
+  <li><span class="t">09:14:00</span> A colleague opens the same dashboard. Looker serves the cached result or reuses the valid token. No new key, no human involved.</li>
+  <li><span class="t">≈10:02</span> The token expires. On the next query Looker asks for a new one in the same way. <span class="tag poc">VERIFY IN INT</span> for exact refresh behaviour.</li>
+</ol>
+
+<h3>What the same query looks like when something is not allowed</h3>
+<ol class="tl">
+  <li><span class="t">Case 1</span> A developer on <code>mortgages_bq</code> writes SQL against <code>uc-cards-int.cards_curated.accounts</code>.</li>
+  <li class="stop"><span class="t">Result</span> The token is issued as before, but BigQuery refuses: <code>sa-looker-mortgages</code> has no role on the Cards dataset. The control is BigQuery IAM, exactly as it is today.</li>
+  <li><span class="t">Case 2</span> Someone creates a connection naming <code>sa-finance-payroll</code>, an account whose owners never opted in.</li>
+  <li class="stop"><span class="t">Result</span> IAM refuses to issue a token at all, because the Looker agent is not listed on that account. The query never reaches BigQuery.</li>
+</ol>
+
+<h3>Many use cases on one instance</h3>
+<figure class="wide">
+<svg viewBox="0 0 360 372" role="img" aria-label="Three connections, three service accounts, three datasets, one central agent" width="100%">
+  <defs>
+    <marker id="a3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:var(--muted)"/></marker>
+  </defs>
+  <text x="10" y="14" class="sm">Looker connections</text>
+  <rect class="boxb" x="10" y="20" width="100" height="36" rx="7"/><text x="60" y="43" text-anchor="middle" class="t11">mortgages_bq</text>
+  <rect class="boxb" x="130" y="20" width="100" height="36" rx="7"/><text x="180" y="43" text-anchor="middle" class="t11">cards_bq</text>
+  <rect class="boxb" x="250" y="20" width="100" height="36" rx="7"/><text x="300" y="43" text-anchor="middle" class="t11">savings_bq</text>
+  <line class="ar" x1="60" y1="56" x2="60" y2="80" marker-end="url(#a3)"/>
+  <line class="ar" x1="180" y1="56" x2="180" y2="80" marker-end="url(#a3)"/>
+  <line class="ar" x1="300" y1="56" x2="300" y2="80" marker-end="url(#a3)"/>
+
+  <rect class="box" x="10" y="84" width="340" height="48" rx="7"/>
+  <text x="180" y="104" text-anchor="middle" class="b">Looker service agent (one, central)</text>
+  <text x="180" y="121" text-anchor="middle" class="sm">may request tokens for the three accounts below · reads no data</text>
+  <line class="ar" x1="60" y1="132" x2="60" y2="158" marker-end="url(#a3)"/>
+  <line class="ar" x1="180" y1="132" x2="180" y2="158" marker-end="url(#a3)"/>
+  <line class="ar" x1="300" y1="132" x2="300" y2="158" marker-end="url(#a3)"/>
+
+  <text x="10" y="155" class="sm">Service accounts</text>
+  <rect class="boxg" x="10" y="162" width="100" height="44" rx="7"/><text x="60" y="181" text-anchor="middle" class="t11">sa-looker-</text><text x="60" y="196" text-anchor="middle" class="t11">mortgages</text>
+  <rect class="boxg" x="130" y="162" width="100" height="44" rx="7"/><text x="180" y="181" text-anchor="middle" class="t11">sa-looker-</text><text x="180" y="196" text-anchor="middle" class="t11">cards</text>
+  <rect class="boxg" x="250" y="162" width="100" height="44" rx="7"/><text x="300" y="181" text-anchor="middle" class="t11">sa-looker-</text><text x="300" y="196" text-anchor="middle" class="t11">savings</text>
+  <line class="ar" x1="60" y1="206" x2="60" y2="250" marker-end="url(#a3)"/>
+  <line class="ar" x1="180" y1="206" x2="180" y2="250" marker-end="url(#a3)"/>
+  <line class="ar" x1="300" y1="206" x2="300" y2="250" marker-end="url(#a3)"/>
+  <line class="arr" x1="92" y1="208" x2="150" y2="250"/>
+  <text x="124" y="226" class="b" style="fill:var(--bad)">✗</text>
+
+  <text x="10" y="247" class="sm">Datasets</text>
+  <rect class="box" x="10" y="254" width="100" height="44" rx="7"/><text x="60" y="273" text-anchor="middle" class="t11">mortgages_</text><text x="60" y="288" text-anchor="middle" class="t11">curated</text>
+  <rect class="box" x="130" y="254" width="100" height="44" rx="7"/><text x="180" y="273" text-anchor="middle" class="t11">cards_</text><text x="180" y="288" text-anchor="middle" class="t11">curated</text>
+  <rect class="box" x="250" y="254" width="100" height="44" rx="7"/><text x="300" y="273" text-anchor="middle" class="t11">savings_</text><text x="300" y="288" text-anchor="middle" class="t11">curated</text>
+
+  <text x="10" y="324" class="sm">Each column is one use case, owned by one team.</text>
+  <text x="10" y="340" class="sm">The only shared component is the agent in the middle,</text>
+  <text x="10" y="356" class="sm">and it carries tokens, not data permissions.</text>
+</svg>
+<figcaption>Adding a fourth use case adds a fourth column. Nothing in the other three changes.</figcaption>
+</figure>
+
+<h3>What "delegation chain" means, and whether you need one</h3>
+<p>The Impersonated Service Account field accepts one email or a comma-separated list. A list is a chain: each account obtains a token for the next, and only the last one talks to BigQuery.</p>
+<div class="tablewrap"><table>
+<tr><th style="width:24%">Option</th><th>Field value</th><th>Token Creator grants needed</th><th>When to choose it</th></tr>
+<tr><td><strong>Direct</strong> (recommended)</td><td><code>sa-looker-mortgages@…</code></td><td>Looker agent → on use-case account</td><td>Default. Fewest moving parts. Use for the PoC.</td></tr>
+<tr><td><strong>Via a broker account</strong></td><td><code>sa-looker-broker@…, sa-looker-mortgages@…</code></td><td>Looker agent → on broker; broker → on use-case account</td><td>Only if security prefers use-case teams to trust an LBG-owned account instead of a Google-managed agent, or you want one place to cut off all impersonation.</td></tr>
+</table></div>
+<p>A broker adds one more account to govern and one more hop to audit. Start direct, and keep the broker as an option to offer security if the Google-managed agent is a sticking point.</p>
+
+<!-- ============================================================ -->
+<h2 id="answers">4. Answers to the five investigation areas</h2>
+
+<div class="tablewrap"><table>
+<tr><th style="width:22%">Area</th><th style="width:14%">Verdict</th><th>Finding</th></tr>
+<tr>
+  <td><strong>1. Authentication</strong><br>Can keys be eliminated?</td>
+  <td><span class="verdict ok">Yes</span></td>
+  <td>Selecting <em>Application Default Credentials</em> on a BigQuery Standard SQL connection makes Looker (Google Cloud core) authenticate as its service agent, and filling the <em>Impersonated Service Account</em> field makes it obtain short-lived tokens for the use-case account instead. No key file is created, stored, shared or rotated. <span class="tag doc">GOOGLE DOCS</span></td>
+</tr>
+<tr>
+  <td><strong>2. Data isolation</strong><br>One service account per connection?</td>
+  <td><span class="verdict ok">Yes, per connection</span></td>
+  <td>Each connection names its own impersonated service account, so dataset access is whatever that account has been granted. The field is static: user attributes and Liquid cannot be used in it, so separating groups means separate connections. <span class="tag doc">GOOGLE DOCS</span></td>
+</tr>
+<tr>
+  <td><strong>3. Central service account</strong><br>Impersonate but not read?</td>
+  <td><span class="verdict warn">Yes, with one check</span></td>
+  <td>Impersonation needs only Token Creator on each target account; reading data needs BigQuery roles that you simply do not grant to the agent. <span class="tag poc">VERIFY IN INT</span> The check: Google is replacing the agent's legacy role with a narrower one and says BigQuery access must be granted explicitly before the legacy role is retired, which suggests the legacy role may carry BigQuery permissions today. Confirm which role your agent holds (section 6, item B).</td>
+</tr>
+<tr>
+  <td><strong>4. Security and governance</strong></td>
+  <td><span class="verdict warn">Technically aligned; sign-off needed</span></td>
+  <td>Removes the long-lived credential that drives the current exceptions. Whether any new approval is required depends on LBG policy for Token Creator grants to Google-managed service agents, cross-project impersonation, and VPC-SC rule changes. <span class="tag lbg">LBG INTERNAL</span> See section 13.</td>
+</tr>
+<tr>
+  <td><strong>5. Implementation</strong></td>
+  <td><span class="verdict ok">Defined</span></td>
+  <td>Two APIs, four IAM bindings per use case, three fields on the Looker connection, plus VPC-SC rules if perimeters are in play. Full steps in section 7.</td>
+</tr>
+</table></div>
+
+<!-- ============================================================ -->
+<h2 id="corrections">5. What I verified and changed from the gathered findings</h2>
+
+<p>The gathered findings are broadly right. These points were corrected, sharpened or added after checking current Google documentation.</p>
+
+<div class="tablewrap"><table>
+<tr><th style="width:26%">Topic</th><th>Gathered finding</th><th>What the check showed</th></tr>
+<tr>
+  <td>Legacy Looker (original) scope <span class="tag fix">CORRECTION</span></td>
+  <td>ADC on self-hosted Looker works with the <code>FF_SELF_HOSTED_DIALECT_ADC=true</code> flag.</td>
+  <td>The BigQuery connection page does describe that flag plus a second variable, <code>GOOGLE_CLOUD_UNIVERSE_DOMAIN</code>. The same page lists ADC as available only for Looker (Google Cloud core) and states ADC is no longer supported in Looker (original). Treat Looker (original) as <strong>out of scope</strong> and state that in the ticket.</td>
+</tr>
+<tr>
+  <td>Central agent's existing role <span class="tag fix">ADDITION</span></td>
+  <td>Not covered.</td>
+  <td>The agent holds a Google-granted role in the host project. The legacy role <code>roles/looker.serviceAgent</code> is being replaced by <code>roles/looker.restrictedServiceAgent</code>. This directly affects investigation area 3 and must be inspected.</td>
+</tr>
+<tr>
+  <td>Token Creator role</td>
+  <td>Grant it on each use-case service account to the Looker agent.</td>
+  <td>Correct, with a nuance worth noting in Confluence: Looker's own BigQuery impersonation steps do not name this role. The requirement comes from IAM, where each account in a delegation chain must grant Token Creator to the one before it.</td>
+</tr>
+<tr>
+  <td>PDT override field name</td>
+  <td>"PDT Override Impersonated Service Account".</td>
+  <td>Correct on the BigQuery connection page. The Looker (Google Cloud core) page calls the same field "Service Account Email Address" under PDT Overrides. Use whichever label your instance shows.</td>
+</tr>
+<tr>
+  <td>Service Usage Consumer role</td>
+  <td>Always grant on the billing project.</td>
+  <td>Needed when the account uses quota and billing from a consumer project, which is the normal cross-project case. Keep it in the standard grant set.</td>
+</tr>
+<tr>
+  <td>One agent per project <span class="tag fix">ADDITION</span></td>
+  <td>Not covered.</td>
+  <td>A single Looker service agent serves every Looker (Google Cloud core) instance in a project. If INT and PROD instances share a project, they share an identity, and INT could impersonate anything PROD can. Keep them in separate projects.</td>
+</tr>
+<tr>
+  <td>Who can create connections <span class="tag fix">ADDITION</span></td>
+  <td>Not covered.</td>
+  <td>With keys, access was limited by who held the key. With impersonation, any Looker admin who can create or edit a connection can type in any service account that has opted in. Connection management becomes a security control. See section 12, risk R1.</td>
+</tr>
+<tr>
+  <td>VPC-SC eligibility <span class="tag fix">ADDITION</span></td>
+  <td>VPC-SC may need rules.</td>
+  <td>Looker (Google Cloud core) is supported inside a perimeter only on Enterprise or Embed editions with private connections. Confirm your instance qualifies.</td>
+</tr>
+</table></div>
+
+<!-- ============================================================ -->
+<h2 id="before">6. Before you set anything up</h2>
+
+<p>Work through these in order. Items A to D are facts to collect, E to H are decisions, I to K are approvals.</p>
+
+<h3>Who does what</h3>
+<p>The work splits cleanly across four parties. Agreeing this split up front avoids the PoC waiting on someone who did not know they had a task.</p>
+<div class="grid">
+  <div class="card who">
+    <h4 style="margin-top:0">Central Looker platform team</h4>
+    <ul>
+      <li>Finds the agent's email and baselines its roles</li>
+      <li>Enables APIs on the Looker host project</li>
+      <li>Creates and edits Looker connections</li>
+      <li>Locks models to their own connection</li>
+      <li>Runs the test plan</li>
+    </ul>
+  </div>
+  <div class="card who g">
+    <h4 style="margin-top:0">Each use-case team</h4>
+    <ul>
+      <li>Owns its service account</li>
+      <li>Grants Token Creator to the Looker agent on that account</li>
+      <li>Grants dataset roles to that account</li>
+      <li>Deletes its old key after migration</li>
+    </ul>
+  </div>
+  <div class="card who s">
+    <h4 style="margin-top:0">Security and network</h4>
+    <ul>
+      <li>Reviews and approves the pattern</li>
+      <li>Applies VPC-SC rules if needed</li>
+      <li>Enforces the no-key organisation policy</li>
+      <li>Closes the static-key exceptions</li>
+    </ul>
+  </div>
+  <div class="card who x">
+    <h4 style="margin-top:0">Google (automatic)</h4>
+    <ul>
+      <li>Creates and manages the Looker service agent</li>
+      <li>Issues and expires tokens</li>
+      <li>Writes audit log entries</li>
+    </ul>
+  </div>
+</div>
+
+<h3>Facts to collect</h3>
+
+<div class="card">
+<h4 style="margin-top:0">A. Confirm the platform</h4>
+<ul class="check">
+  <li>The instance is <strong>Looker (Google Cloud core)</strong>, not Looker (original). Note edition (Standard, Enterprise, Embed) and network type (public, private services access, Private Service Connect).</li>
+  <li>The connections in scope use the dialect <strong>Google BigQuery Standard SQL</strong>. Legacy SQL connections are not covered.</li>
+  <li>INT and PROD Looker instances are in <strong>different GCP projects</strong>.</li>
+</ul>
+</div>
+
+<div class="card">
+<h4 style="margin-top:0">B. Identify the central Looker service agent and what it can already do</h4>
+<pre><code><span class="c"># Returns the agent email. Safe to run: it creates the agent only if it does not exist.</span>
+gcloud beta services identity create \
+  --service=looker.googleapis.com \
+  --project=lbg-looker-int
+
+<span class="c"># Which roles does the agent hold on the Looker host project?</span>
+gcloud projects get-iam-policy lbg-looker-int \
+  --flatten="bindings[].members" \
+  --filter="bindings.members:service-111111111111@gcp-sa-looker.iam.gserviceaccount.com" \
+  --format="table(bindings.role)"
+
+<span class="c"># Does that role contain BigQuery permissions?</span>
+gcloud iam roles describe roles/looker.serviceAgent \
+  --format="value(includedPermissions)" | tr ';' '\n' | grep -i bigquery
+
+<span class="c"># Organisation-wide: everything this agent has been granted, anywhere.</span>
+gcloud asset analyze-iam-policy \
+  --organization=YOUR_ORG_ID \
+  --identity="serviceAccount:service-111111111111@gcp-sa-looker.iam.gserviceaccount.com"</code></pre>
+<p class="outlabel">What you should see (illustrative)</p>
+<pre class="out"><code>Service identity created: service-111111111111@gcp-sa-looker.iam.gserviceaccount.com
+
+ROLE
+roles/looker.serviceAgent          &lt;-- legacy role: inspect its permissions
+                                   (or roles/looker.restrictedServiceAgent)</code></pre>
+<p>How to read it: the first line is the email you will use everywhere else in this guide. The role list should contain a Looker agent role and nothing with "bigquery" in its name. If the third command prints any <code>bigquery.*</code> permissions, note them: they apply only where the role is granted, which is the Looker host project.</p>
+<p>Record the output in Confluence. This is the baseline evidence for investigation area 3. If the legacy role includes BigQuery permissions, the agent can only use them inside its own host project, so also confirm that no business datasets live in the Looker host project.</p>
+</div>
+
+<div class="card">
+<h4 style="margin-top:0">C. Inventory existing connections</h4>
+<p>For each BigQuery connection on the instance, capture: connection name, current service account, billing project, storage project, default dataset, whether PDTs are enabled and which scratch dataset they use, whether a separate PDT service account is used, and which LookML models use the connection. A connection using the instance's built-in "Default BigQuery Connection" with ADC and no impersonation runs as the central agent itself and should be listed separately.</p>
+</div>
+
+<div class="card">
+<h4 style="margin-top:0">D. Map the perimeters</h4>
+<p>For the Looker host project and each use-case data project: is it inside a VPC Service Controls perimeter, which one, and which services are restricted (<code>bigquery.googleapis.com</code>, <code>iamcredentials.googleapis.com</code>, <code>looker.googleapis.com</code>)?</p>
+</div>
+
+<h3>Decisions to make</h3>
+
+<div class="tablewrap"><table>
+<tr><th style="width:28%">Decision</th><th>Recommended</th><th>Why</th></tr>
+<tr><td><strong>E.</strong> Where does each use-case service account live?</td><td>In the use-case team's own project.</td><td>The team that owns the data owns the account and controls who may impersonate it. That makes the Token Creator grant an explicit opt-in by the data owner.</td></tr>
+<tr><td><strong>F.</strong> Reuse existing service accounts or create new ones?</td><td>Reuse the existing account per use case.</td><td>Dataset grants are already in place. Migration becomes: add one binding, flip the connection, delete the key.</td></tr>
+<tr><td><strong>G.</strong> Which project pays for queries?</td><td>The use-case project, set as Billing Project ID on the connection.</td><td>Keeps cost attribution per use case. The use-case account needs Job User there.</td></tr>
+<tr><td><strong>H.</strong> PDT scratch dataset</td><td>One scratch dataset per use case, in the use-case project.</td><td>A shared scratch dataset would let one use case read another's derived tables, which breaks isolation.</td></tr>
+</table></div>
+
+<h3>Approvals to line up before INT testing</h3>
+<ul class="check">
+  <li><strong>I.</strong> CSO or security architecture view on granting <code>roles/iam.serviceAccountTokenCreator</code> to a Google-managed service agent across project boundaries. Ask whether the existing Cloud SQL impersonation pattern approval can be extended. <span class="tag lbg">LBG INTERNAL</span></li>
+  <li><strong>J.</strong> Change approval for any VPC-SC ingress or egress rule, run in dry-run mode first.</li>
+  <li><strong>K.</strong> Agreement from one or two pilot use-case teams to add the binding on their INT service account.</li>
+</ul>
+
+<h3>Permissions the people doing the setup need</h3>
+<div class="tablewrap"><table>
+<tr><th>Who</th><th>Needs</th><th>For</th></tr>
+<tr><td>Use-case team</td><td>Service Account Admin on their service account; BigQuery Data Owner on their datasets; Project IAM Admin on their project</td><td>Steps 2 to 4</td></tr>
+<tr><td>Platform team</td><td>Service Usage Admin on the Looker host project; Looker Admin role in the Looker instance</td><td>Steps 1, 5, 6</td></tr>
+<tr><td>Security or network team</td><td>Access Context Manager Editor</td><td>VPC-SC rules, section 9</td></tr>
+</table></div>
+
+<!-- ============================================================ -->
+<h2 id="setup">7. Setup, step by step</h2>
+
+<p>The commands use the worked example from section 2. Steps 2 to 4 repeat once per use case.</p>
+
+<ol class="steps">
+
+<li>
+<h3>Enable the APIs</h3>
+<pre><code><span class="c"># Looker host project</span>
+gcloud services enable \
+  iamcredentials.googleapis.com \
+  serviceconsumermanagement.googleapis.com \
+  --project=lbg-looker-int
+
+<span class="c"># Use-case project (owns the service account and the BigQuery jobs)</span>
+gcloud services enable \
+  iamcredentials.googleapis.com \
+  bigquery.googleapis.com \
+  --project=uc-mortgages-int</code></pre>
+<p>Looker's impersonation steps name the Service Consumer Management API. <span class="tag doc">GOOGLE DOCS</span> They do not say which project it belongs in; enabling it on the Looker host project is the reasonable reading. <span class="tag poc">VERIFY IN INT</span> The Service Account Credentials API is what issues the short-lived tokens.</p>
+</li>
+
+<li>
+<h3>Create (or reuse) the use-case service account</h3>
+<pre><code>gcloud iam service-accounts create sa-looker-mortgages \
+  --project=uc-mortgages-int \
+  --display-name="Looker connection identity - Mortgages (INT)" \
+  --description="Impersonated by the Looker service agent. No keys permitted."</code></pre>
+<p>If you are migrating, skip this and use the account that the JSON key belongs to.</p>
+</li>
+
+<li>
+<h3>Let the Looker agent impersonate this one account</h3>
+<pre><code>gcloud iam service-accounts add-iam-policy-binding \
+  sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com \
+  --project=uc-mortgages-int \
+  --member="serviceAccount:service-111111111111@gcp-sa-looker.iam.gserviceaccount.com" \
+  --role="roles/iam.serviceAccountTokenCreator"</code></pre>
+<div class="call bad">
+  <strong>Grant this on the service account, never on the project.</strong>
+  The command above is <code>gcloud iam service-accounts add-iam-policy-binding</code>. If you use <code>gcloud projects add-iam-policy-binding</code> with the same role, the Looker agent can impersonate <em>every</em> service account in that project. That is the single most damaging mistake available in this setup.
+</div>
+</li>
+
+<li>
+<h3>Give the use-case account its BigQuery access</h3>
+<p>Project-level roles on the billing project, so it can run jobs:</p>
+<pre><code>SA="serviceAccount:sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com"
+
+gcloud projects add-iam-policy-binding uc-mortgages-int \
+  --member="$SA" --role="roles/bigquery.jobUser"
+
+gcloud projects add-iam-policy-binding uc-mortgages-int \
+  --member="$SA" --role="roles/serviceusage.serviceUsageConsumer"</code></pre>
+<p>Dataset-level roles, so it can read only what it should. Run in BigQuery:</p>
+<pre><code><span class="c">-- Read access to the authorised dataset</span>
+GRANT `roles/bigquery.dataViewer`
+ON SCHEMA `uc-mortgages-int.mortgages_curated`
+TO "serviceAccount:sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com";
+
+<span class="c">-- Write access to the PDT scratch dataset only (skip if no PDTs)</span>
+GRANT `roles/bigquery.dataEditor`
+ON SCHEMA `uc-mortgages-int.looker_scratch_mortgages`
+TO "serviceAccount:sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com";</code></pre>
+<div class="call warn">
+  <strong>Keep Data Viewer at dataset level.</strong>
+  Google's simplest instructions grant Data Viewer on the whole project. For isolation, grant it per dataset as above. A project-level grant gives the account every current and future dataset in that project.
+</div>
+<p>Optional: grant <code>roles/bigquery.readSessionUser</code> on the billing project if you use the newer BigQuery driver's high-throughput read path. Without it the driver falls back to the standard API.</p>
+</li>
+
+<li>
+<h3>Make sure the central agent has no BigQuery data access</h3>
+<p>There is nothing to grant here. The step is to prove absence:</p>
+<pre><code><span class="c"># Expect no bigquery.* roles for the agent on any use-case project</span>
+gcloud projects get-iam-policy uc-mortgages-int \
+  --flatten="bindings[].members" \
+  --filter="bindings.members:service-111111111111@gcp-sa-looker.iam.gserviceaccount.com" \
+  --format="table(bindings.role)"
+
+<span class="c"># Expect exactly one binding: Token Creator for the agent</span>
+gcloud iam service-accounts get-iam-policy \
+  sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com</code></pre>
+<p class="outlabel">What a correct result looks like (illustrative)</p>
+<pre class="out"><code># First command: no rows. The agent has no role on the use-case project.
+Listed 0 items.
+
+# Second command: exactly one binding on the service account.
+bindings:
+- members:
+  - serviceAccount:service-111111111111@gcp-sa-looker.iam.gserviceaccount.com
+  role: roles/iam.serviceAccountTokenCreator
+etag: BwYh3kExample=
+version: 1</code></pre>
+<p>If the second output lists other members with Token Creator, such as individual users or groups, question each one. Anyone listed there can act as this account.</p>
+<p>Optional hardening: an IAM deny policy at folder level that denies BigQuery data permissions to the Looker agent principal, so a future accidental grant has no effect. Confirm the specific permissions are supported in deny policies before relying on it. <span class="tag poc">VERIFY IN INT</span></p>
+</li>
+
+<li>
+<h3>Configure the Looker connection</h3>
+<p>In Looker: <strong>Admin → Database → Connections</strong>. Edit the existing connection (to keep its name and avoid LookML changes) or add a new one.</p>
+<div class="tablewrap"><table>
+<tr><th style="width:34%">Field</th><th>Value in the example</th><th>Note</th></tr>
+<tr><td>Name</td><td><code>mortgages_bq</code></td><td>Keep the existing name when migrating.</td></tr>
+<tr><td>Dialect</td><td>Google BigQuery Standard SQL</td><td></td></tr>
+<tr><td>Billing Project ID</td><td><code>uc-mortgages-int</code></td><td>The project that is billed and where jobs run.</td></tr>
+<tr><td>Storage Project ID</td><td>Only if data sits in a different project from billing</td><td></td></tr>
+<tr><td>Dataset</td><td><code>mortgages_curated</code></td><td>Default dataset.</td></tr>
+<tr><td>Authentication</td><td><strong>Application Default Credentials</strong></td><td>The service account file upload disappears.</td></tr>
+<tr><td>Impersonated Service Account</td><td><code>sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com</code></td><td>Do not include the Looker agent; it is added to the front of the chain automatically.</td></tr>
+<tr><td>Max Billing Gigabytes</td><td>Per your cost policy</td><td>Unchanged by this work.</td></tr>
+<tr><td>Enable PDTs / Temp dataset</td><td><code>looker_scratch_mortgages</code></td><td>If PDTs are used.</td></tr>
+<tr><td>PDT Overrides → impersonated service account</td><td>Same email as above</td><td>Only if PDT Overrides are enabled. Without it, PDT builds would not run as the use-case account.</td></tr>
+</table></div>
+<p>The same settings drawn as a form, with the two fields that change highlighted and the one that disappears struck through. This is an illustration of the layout, not a screenshot; labels on your instance may differ slightly.</p>
+<div class="mock" role="img" aria-label="Illustration of the Looker connection form">
+  <div class="bar">Edit connection · mortgages_bq</div>
+  <div class="row"><label>Dialect</label><div class="val">Google BigQuery Standard SQL</div></div>
+  <div class="row"><label>Billing Project ID</label><div class="val">uc-mortgages-int</div></div>
+  <div class="row"><label>Dataset</label><div class="val">mortgages_curated</div></div>
+  <div class="row"><label>Authentication</label><div class="val hl">◉ Application Default Credentials &nbsp; ○ Service Account &nbsp; ○ OAuth</div><div class="hint">Changed from "Service Account".</div></div>
+  <div class="row"><label>Service Account JSON/P12 File</label><div class="val gone">mortgages-looker-key.json</div><div class="hint">No longer shown. Nothing to upload.</div></div>
+  <div class="row"><label>Impersonated Service Account</label><div class="val hl">sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com</div><div class="hint">New. One email, or a comma-separated chain.</div></div>
+  <div class="row"><label>Persistent Derived Tables · Temp Dataset</label><div class="val">looker_scratch_mortgages</div></div>
+  <div class="row"><label>PDT Overrides · Impersonated Service Account</label><div class="val hl">sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com</div><div class="hint">Only when PDT Overrides are switched on.</div></div>
+</div>
+<p>Click <strong>Test</strong>. "Can connect" confirms the basic check. Save the connection so the remaining checks run, then run a real query from SQL Runner.</p>
+<p>The Looker API also exposes connection create and update. Check the connection object's fields in your instance's API Explorer before automating this. <span class="tag poc">VERIFY IN INT</span></p>
+</li>
+
+<li>
+<h3>Restrict which LookML projects can use the connection</h3>
+<p>In <strong>Develop → Manage LookML Projects</strong>, configure each model so its allowed connections list contains only its own use case's connection. This stops a developer on one project from pointing a model at another use case's connection.</p>
+</li>
+
+<li>
+<h3>Remove the key and stop new ones being created</h3>
+<pre><code><span class="c"># List user-managed keys on the account</span>
+gcloud iam service-accounts keys list \
+  --iam-account=sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com \
+  --managed-by=user
+
+<span class="c"># Disable first, keep for the bake period, then delete</span>
+gcloud iam service-accounts keys disable KEY_ID \
+  --iam-account=sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com
+
+gcloud iam service-accounts keys delete KEY_ID \
+  --iam-account=sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com
+
+<span class="c"># Block key creation in the project from now on</span>
+gcloud resource-manager org-policies enable-enforce \
+  iam.disableServiceAccountKeyCreation \
+  --project=uc-mortgages-int</code></pre>
+<p>Disabling before deleting gives you a fast rollback during the bake period. Once the key is deleted and the org policy is enforced, the static-key exception for that use case can be closed.</p>
+</li>
+
+</ol>
+
+<h3>The complete grant set at a glance</h3>
+<div class="tablewrap"><table>
+<tr><th>Principal</th><th>Role</th><th>Granted on</th><th>Purpose</th></tr>
+<tr><td>Looker service agent</td><td><code>roles/iam.serviceAccountTokenCreator</code></td><td>The use-case service account (resource level)</td><td>Mint short-lived tokens for that one account</td></tr>
+<tr><td>Use-case service account</td><td><code>roles/bigquery.jobUser</code></td><td>Billing project</td><td>Run query jobs</td></tr>
+<tr><td>Use-case service account</td><td><code>roles/serviceusage.serviceUsageConsumer</code></td><td>Billing project</td><td>Consume quota and billing from that project</td></tr>
+<tr><td>Use-case service account</td><td><code>roles/bigquery.dataViewer</code></td><td>Each authorised dataset</td><td>Read data</td></tr>
+<tr><td>Use-case service account</td><td><code>roles/bigquery.dataEditor</code></td><td>PDT scratch dataset only</td><td>Build persistent derived tables</td></tr>
+<tr><td>Looker service agent</td><td><em>None</em></td><td>Any BigQuery project or dataset</td><td>Deliberately absent</td></tr>
+</table></div>
+
+<!-- ============================================================ -->
+<h2 id="terraform">8. The same thing in Terraform</h2>
+<p>A reusable module per use case keeps every onboarding identical and reviewable.</p>
+<pre><code>variable "looker_agent" {
+  default = "service-111111111111@gcp-sa-looker.iam.gserviceaccount.com"
+}
+
+resource "google_service_account" "looker_uc" {
+  project      = "uc-mortgages-int"
+  account_id   = "sa-looker-mortgages"
+  display_name = "Looker connection identity - Mortgages (INT)"
+}
+
+<span class="c"># The agent may impersonate THIS account only</span>
+resource "google_service_account_iam_member" "agent_can_impersonate" {
+  service_account_id = google_service_account.looker_uc.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:${var.looker_agent}"
+}
+
+resource "google_project_iam_member" "job_user" {
+  project = "uc-mortgages-int"
+  role    = "roles/bigquery.jobUser"
+  member  = google_service_account.looker_uc.member
+}
+
+resource "google_project_iam_member" "usage_consumer" {
+  project = "uc-mortgages-int"
+  role    = "roles/serviceusage.serviceUsageConsumer"
+  member  = google_service_account.looker_uc.member
+}
+
+resource "google_bigquery_dataset_iam_member" "read_curated" {
+  project    = "uc-mortgages-int"
+  dataset_id = "mortgages_curated"
+  role       = "roles/bigquery.dataViewer"
+  member     = google_service_account.looker_uc.member
+}
+
+resource "google_bigquery_dataset_iam_member" "write_scratch" {
+  project    = "uc-mortgages-int"
+  dataset_id = "looker_scratch_mortgages"
+  role       = "roles/bigquery.dataEditor"
+  member     = google_service_account.looker_uc.member
+}</code></pre>
+<p>Use the <code>_iam_member</code> resources as shown. The <code>_iam_binding</code> and <code>_iam_policy</code> variants are authoritative and can remove other teams' grants.</p>
+
+<!-- ============================================================ -->
+<h2 id="vpcsc">9. VPC Service Controls</h2>
+
+<p>Skip this section if none of the projects are in a perimeter. If they are, this is the most likely place for the PoC to stall, so plan it first.</p>
+
+<h3>What is documented</h3>
+<ul>
+  <li>Looker (Google Cloud core) can sit inside a perimeter only on Enterprise or Embed editions using private connections. <span class="tag doc">GOOGLE DOCS</span></li>
+  <li>When the resource Looker connects to is in a project outside Looker's perimeter, ingress and egress rules may be needed. <span class="tag doc">GOOGLE DOCS</span></li>
+</ul>
+
+<h3>Picture of the boundary</h3>
+<figure class="wide">
+<svg viewBox="0 0 360 336" role="img" aria-label="Two calls crossing a VPC Service Controls perimeter" width="100%">
+  <defs>
+    <marker id="a4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:var(--muted)"/></marker>
+  </defs>
+  <rect class="per" x="8" y="18" width="344" height="84" rx="12"/>
+  <text x="18" y="13" class="sm" style="fill:var(--info)">Perimeter A, or no perimeter</text>
+  <rect class="box" x="24" y="34" width="312" height="52" rx="7"/>
+  <text x="180" y="56" text-anchor="middle" class="b">Looker host project</text>
+  <text x="180" y="73" text-anchor="middle" class="sm">Looker instance · Looker service agent</text>
+
+  <line class="ar" x1="95" y1="102" x2="95" y2="236" marker-end="url(#a4)"/>
+  <text x="102" y="134" class="b">① token request</text>
+  <text x="102" y="150" class="sm">iamcredentials API</text>
+  <text x="102" y="165" class="sm">as: Looker agent</text>
+
+  <line class="ar" x1="262" y1="102" x2="262" y2="236" marker-end="url(#a4)"/>
+  <text x="269" y="134" class="b">② query</text>
+  <text x="269" y="150" class="sm">bigquery API</text>
+  <text x="269" y="165" class="sm">as: use-case SA</text>
+
+  <rect class="per" x="8" y="204" width="344" height="124" rx="12"/>
+  <text x="18" y="199" class="sm" style="fill:var(--info)">Perimeter B: use-case project</text>
+  <rect class="boxg" x="24" y="240" width="142" height="72" rx="7"/>
+  <text x="95" y="266" text-anchor="middle" class="b">Service account</text>
+  <text x="95" y="283" text-anchor="middle" class="sm">sa-looker-mortgages</text>
+  <text x="95" y="298" text-anchor="middle" class="sm">token is minted here</text>
+  <rect class="box" x="194" y="240" width="142" height="72" rx="7"/>
+  <text x="265" y="266" text-anchor="middle" class="b">BigQuery</text>
+  <text x="265" y="283" text-anchor="middle" class="sm">mortgages_curated</text>
+  <text x="265" y="298" text-anchor="middle" class="sm">looker_scratch_…</text>
+</svg>
+<figcaption>Each arrow that crosses a dashed line needs to be allowed by a perimeter rule. Different API, different identity, so two rule entries.</figcaption>
+</figure>
+
+<h3>The two calls that cross a boundary</h3>
+<div class="tablewrap"><table>
+<tr><th>Call</th><th>Caller identity</th><th>Service</th><th>Target project</th></tr>
+<tr><td>Token request</td><td>Looker service agent</td><td><code>iamcredentials.googleapis.com</code></td><td>Project that owns the use-case service account</td></tr>
+<tr><td>Query, metadata, PDT builds</td><td>Use-case service account</td><td><code>bigquery.googleapis.com</code> (and <code>bigquerystorage.googleapis.com</code> if the high-throughput path is used)</td><td>Billing project and storage project</td></tr>
+</table></div>
+
+<h3>Scenarios</h3>
+<div class="tablewrap"><table>
+<tr><th>Layout</th><th>Expected need</th></tr>
+<tr><td>Looker host and use-case projects in the <strong>same</strong> perimeter</td><td>Usually no extra rules.</td></tr>
+<tr><td>Looker host in perimeter A, use case in perimeter B</td><td>Egress rule on A and ingress rule on B for both calls above, or a perimeter bridge.</td></tr>
+<tr><td>Looker host outside any perimeter, use case inside one</td><td>Ingress rule on the use-case perimeter for both calls.</td></tr>
+</table></div>
+
+<h3>Illustrative ingress rule for the use-case perimeter</h3>
+<pre><code>- ingressFrom:
+    identities:
+      - serviceAccount:service-111111111111@gcp-sa-looker.iam.gserviceaccount.com
+      - serviceAccount:sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com
+    sources:
+      - resource: projects/111111111111        <span class="c"># see caution below</span>
+  ingressTo:
+    operations:
+      - serviceName: iamcredentials.googleapis.com
+        methodSelectors:
+          - method: "*"
+      - serviceName: bigquery.googleapis.com
+        methodSelectors:
+          - method: "*"
+    resources:
+      - projects/USE_CASE_PROJECT_NUMBER</code></pre>
+<div class="call warn">
+  <strong>Do not write the rule from this example. Derive it from dry-run logs.</strong>
+  Looker (Google Cloud core) runs in Google-managed infrastructure, so the source that VPC-SC sees may not be your Looker host project. <span class="tag poc">VERIFY IN INT</span> Run the test connection with the perimeter in dry-run mode, read the violation entries, and build the narrowest rule that covers exactly those. This log filter finds them:
+</div>
+<pre><code>protoPayload.metadata.@type="type.googleapis.com/google.cloud.audit.VpcServiceControlAuditMetadata"
+protoPayload.authenticationInfo.principalEmail=~"gcp-sa-looker|sa-looker-mortgages"</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="tests">10. Proof-of-concept test plan for INT</h2>
+
+<p>Onboard two use cases (Mortgages and Cards in the example) so isolation can be tested in both directions. Each test has an expected result that becomes evidence in Confluence.</p>
+
+<div class="tablewrap"><table>
+<tr><th style="width:6%">#</th><th style="width:34%">Test</th><th>Expected result</th><th style="width:16%">Proves</th></tr>
+<tr><td>T1</td><td>Test the <code>mortgages_bq</code> connection with ADC and impersonation, no key uploaded.</td><td>Connection test passes.</td><td>Area 1</td></tr>
+<tr><td>T2</td><td>In SQL Runner on <code>mortgages_bq</code>, select from <code>mortgages_curated</code>.</td><td>Rows returned.</td><td>Area 2</td></tr>
+<tr><td>T3</td><td>In SQL Runner on <code>mortgages_bq</code>, select from <code>uc-cards-int.cards_curated</code> using the full table name.</td><td>Access denied.</td><td>Area 2</td></tr>
+<tr><td>T4</td><td>Repeat T2 and T3 from <code>cards_bq</code> in the other direction.</td><td>Own data works, Mortgages data denied.</td><td>Area 2</td></tr>
+<tr><td>T5</td><td>Create a temporary connection with ADC and the impersonation field <strong>blank</strong>, pointed at <code>mortgages_curated</code>.</td><td>Query fails. The central agent on its own cannot read the data.</td><td>Area 3</td></tr>
+<tr><td>T6</td><td>Remove the Token Creator binding from the Mortgages account, wait a few minutes, rerun T2.</td><td>Connection fails. Restore the binding and it recovers.</td><td>Area 3, opt-in control</td></tr>
+<tr><td>T7</td><td>Create a connection that impersonates a service account which has <em>not</em> granted Token Creator.</td><td>Connection test fails.</td><td>Area 3</td></tr>
+<tr><td>T8</td><td>Build a persistent derived table on <code>mortgages_bq</code>, then query it.</td><td>Table created in <code>looker_scratch_mortgages</code> by the use-case account.</td><td>Area 5, PDTs</td></tr>
+<tr><td>T9</td><td>Run a PDT build or query that takes over an hour, if you have one.</td><td>Completes without an authentication error.</td><td>Token refresh</td></tr>
+<tr><td>T10</td><td>Run a scheduled delivery and an alert on a dashboard using the connection.</td><td>Both run unattended.</td><td>Operations</td></tr>
+<tr><td>T11</td><td>Check audit logs (queries below).</td><td>Token request by the Looker agent; BigQuery job by the use-case account.</td><td>Area 4, auditability</td></tr>
+<tr><td>T12</td><td>With VPC-SC in dry-run, run T1, T2, T8.</td><td>No unexpected violations after rules are applied.</td><td>Area 4</td></tr>
+<tr><td>T13</td><td>Try to create a key on the use-case account after the org policy is enforced.</td><td>Blocked.</td><td>Area 1</td></tr>
+<tr><td>T14</td><td>Compare dashboard load time and cache behaviour before and after.</td><td>No material change; cache is shared across users as before.</td><td>Non-functional</td></tr>
+</table></div>
+
+<h3>Audit log queries for T11</h3>
+<p>Token requests appear in Data Access audit logs, which must be enabled for the IAM service on the project that owns the use-case account. <span class="tag poc">VERIFY IN INT</span></p>
+<pre><code><span class="c"># Who asked for tokens for the Mortgages account?</span>
+resource.type="service_account"
+protoPayload.serviceName="iamcredentials.googleapis.com"
+protoPayload.methodName="GenerateAccessToken"
+resource.labels.email_id="sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com"
+
+<span class="c"># BigQuery jobs run by the Mortgages account, with the delegation trail</span>
+resource.type="bigquery_project"
+protoPayload.authenticationInfo.principalEmail="sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com"
+protoPayload.authenticationInfo.serviceAccountDelegationInfo:*</code></pre>
+<p class="outlabel">Shape of the BigQuery audit entry you are looking for (illustrative, trimmed)</p>
+<pre class="out"><code>"authenticationInfo": {
+  "principalEmail": "sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com",
+  "serviceAccountDelegationInfo": [
+    {
+      "firstPartyPrincipal": {
+        "principalEmail": "service-111111111111@gcp-sa-looker.iam.gserviceaccount.com"
+      }
+    }
+  ]
+},
+"methodName": "google.cloud.bigquery.v2.JobService.InsertJob"</code></pre>
+<p>Read it as: "the Mortgages account ran this job, and it was the Looker agent acting as that account". With a JSON key, the second part does not exist, so you cannot tell from the log whether Looker or someone holding a copy of the key ran the query. That difference is worth showing to security.</p>
+<p>The second query should show the use-case account as the principal with the Looker agent recorded in the delegation information. That is the evidence that impersonation is traceable end to end.</p>
+
+<!-- ============================================================ -->
+<h2 id="migrate">11. Migrating existing connections and rolling back</h2>
+
+<h3>Per-connection runbook</h3>
+<ol>
+  <li>Use-case team adds the Token Creator binding on their existing service account (step 3). Nothing changes in Looker yet, so this is safe at any time.</li>
+  <li>Platform team edits the existing connection: change Authentication to Application Default Credentials, enter the same account's email in Impersonated Service Account, and repeat it in PDT Overrides if those are on. Keep the connection name, billing project, dataset and scratch dataset unchanged.</li>
+  <li>Test, save, and run the use case's smoke dashboards.</li>
+  <li>Disable the JSON key. Bake for an agreed period, for example one full schedule cycle.</li>
+  <li>Delete the key, enforce the no-key org policy on the project, close the exception.</li>
+</ol>
+
+<h3>The same runbook as a timeline</h3>
+<p>Illustrative timings for one use case. Only the second entry touches what users see.</p>
+<ol class="tl">
+  <li><span class="t">Day 0 · any time</span> Use-case team adds the Token Creator binding. <em>No user impact. The key still works.</em></li>
+  <li><span class="t">Day 1 · agreed quiet window, about 15 minutes</span> Platform team switches the connection to ADC with impersonation, tests, runs smoke dashboards. <em>Brief risk window. Roll back by switching authentication back.</em></li>
+  <li><span class="t">Day 1 · straight after</span> Use-case team disables the key. <em>Proves nothing else was secretly using it. If something breaks elsewhere, you have found an unknown consumer of the key.</em></li>
+  <li><span class="t">Day 1 to 14 · bake</span> Schedules, alerts and PDT rebuilds run through at least one full cycle, including month-end if relevant.</li>
+  <li class="good"><span class="t">Day 15</span> Key deleted. No-key policy enforced on the project. Exception closed.</li>
+</ol>
+
+<div class="call ok">
+  <strong>Why this is low risk</strong>
+  The connection name does not change, so no LookML changes. The identity BigQuery sees does not change, so dataset grants and row-level policies tied to that account still apply. The scratch dataset does not change, so PDTs should not need rebuilding. <span class="tag poc">VERIFY IN INT</span>
+</div>
+
+<h3>Rollback</h3>
+<p>While the key is only disabled: re-enable it, switch Authentication back to the service account option, upload the key. After deletion: a new key would need a fresh exception, so keep the bake period long enough to be confident.</p>
+
+<h3>Scaling to all use cases</h3>
+<ul>
+  <li>Publish the Terraform module and a one-page onboarding request: service account email, billing project, datasets, scratch dataset.</li>
+  <li>Migrate in waves, lowest-risk use cases first.</li>
+  <li>Track remaining keys with <code>gcloud asset search-all-resources --asset-types=iam.googleapis.com/ServiceAccountKey</code> scoped to the relevant folder, and report the count falling to zero.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="limits">12. Limitations and risks</h2>
+
+<h3>Limitations to document in Confluence</h3>
+<div class="tablewrap"><table>
+<tr><th style="width:30%">Limitation</th><th>Consequence</th><th>What to do</th></tr>
+<tr><td>The impersonated account field is static. No user attributes or Liquid. <span class="tag doc">GOOGLE DOCS</span></td><td>One connection equals one identity.</td><td>One connection per use case. This matches the current model.</td></tr>
+<tr><td>BigQuery sees one identity per connection, not the end user. <span class="tag doc">GOOGLE DOCS</span></td><td>BigQuery policy tags, dynamic masking and row-level policies cannot differ per Looker user.</td><td>Same as today with JSON keys, so no regression. Use Looker access filters and user-attribute-driven LookML for per-user rules; use OAuth connections only where database-level per-user control is mandatory.</td></tr>
+<tr><td>Applies to BigQuery Standard SQL on Looker (Google Cloud core).</td><td>Legacy SQL connections and Looker (original) are not covered.</td><td>State as out of scope.</td></tr>
+<tr><td>One Looker agent per GCP project, shared by all instances in it. <span class="tag doc">GOOGLE DOCS</span></td><td>Instances in the same project cannot be separated by identity.</td><td>Separate projects per environment.</td></tr>
+<tr><td>IAM changes take time to propagate.</td><td>A new binding may not work for a few minutes; a removed one may linger briefly.</td><td>Build a short wait into runbooks.</td></tr>
+</table></div>
+
+<h3>Risks and mitigations</h3>
+<div class="tablewrap"><table>
+<tr><th style="width:5%">ID</th><th style="width:33%">Risk</th><th>Mitigation</th></tr>
+<tr><td>R1</td><td><strong>The central agent becomes a shared gateway.</strong> Anyone who can create or edit a Looker connection can use any service account that has opted in. A Cards administrator could create a connection that impersonates the Mortgages account.</td><td>Limit connection management to the central platform team. Lock each LookML model to its own connection (setup step 7). Review Looker admin membership. Alert on connection create and update events from Looker system activity. Present this openly to security as the main change in trust model.</td></tr>
+<tr><td>R2</td><td>Token Creator granted at project or folder level by mistake, exposing every service account beneath it.</td><td>Terraform module that only uses the resource-level binding. Periodic Policy Analyzer query listing every resource where the agent holds Token Creator, reviewed against the approved list.</td></tr>
+<tr><td>R3</td><td>The agent's legacy role already includes BigQuery permissions.</td><td>Baseline check in section 6 item B. No business data in the Looker host project. Plan the move to the restricted agent role in line with Google's deprecation.</td></tr>
+<tr><td>R4</td><td>VPC-SC blocks token or BigQuery calls.</td><td>Dry-run first, rules derived from logs, change approved before PoC start.</td></tr>
+<tr><td>R5</td><td>A connection left on ADC with no impersonation runs as the central agent.</td><td>Standard: every ADC connection must have the impersonation field populated. Since the agent holds no BigQuery roles, such a connection fails closed.</td></tr>
+<tr><td>R6</td><td>Token request volume hits the Service Account Credentials API quota on a large instance.</td><td>Review quota usage during the PoC under realistic load. <span class="tag poc">VERIFY IN INT</span></td></tr>
+<tr><td>R7</td><td>Use-case team removes the binding without notice and dashboards break.</td><td>Manage the binding in Terraform; monitor connection health; document ownership.</td></tr>
+</table></div>
+
+<h3>Risk R1 illustrated</h3>
+<p>R1 is the one risk that is new with this pattern, so it deserves a concrete example for the security discussion.</p>
+<ol class="tl">
+  <li><span class="t">Setup</span> Mortgages and Cards have both onboarded. Both service accounts list the Looker agent under Token Creator.</li>
+  <li><span class="t">Event</span> Sam has Looker admin rights because he supports the Cards team. He creates a new connection, <code>sam_test</code>, and types the Mortgages account's email into the impersonation field.</li>
+  <li class="stop"><span class="t">Outcome without controls</span> IAM issues the token. It cannot tell Sam's connection from the genuine one: both requests come from the same Looker agent. Sam can now query Mortgages data through SQL Runner.</li>
+  <li><span class="t">Why keys did not have this problem</span> Sam would have needed the Mortgages key file, which he was never given.</li>
+  <li class="good"><span class="t">Outcome with controls</span> Sam does not have connection-management rights; only the platform team does. Any new connection triggers an alert from Looker's system activity. A weekly report lists every connection and the account it impersonates, compared against the approved list.</li>
+</ol>
+<div class="call info">
+  <strong>How to put this to security</strong>
+  The key file used to be the control. The control is now "who administers Looker connections". That is a smaller group, it is already privileged, and every action it takes is logged. State it plainly and show the three mitigations.
+</div>
+
+<!-- ============================================================ -->
+<h2 id="governance">13. Security and governance: what to take to sign-off</h2>
+
+<h3>The security case in five lines</h3>
+<ol>
+  <li>No long-lived secret exists. There is no key file to leak, store, transfer or rotate.</li>
+  <li>Credentials are short-lived tokens, valid for about an hour, issued on demand.</li>
+  <li>The data owner controls access by granting, and being able to revoke, one binding on their own service account.</li>
+  <li>The central identity has permission to request tokens for approved accounts and nothing else.</li>
+  <li>Every token request and every query is recorded in Cloud Audit Logs with the delegation trail.</li>
+</ol>
+
+<div class="call ok">
+  <strong>A control that did not exist before: the off switch</strong>
+  A use-case team can cut Looker's access to its data immediately, without contacting the platform team and without touching Looker, in either of two ways. Access stops once the change propagates and the current token expires.
+</div>
+<pre><code><span class="c"># Option 1: withdraw permission to impersonate</span>
+gcloud iam service-accounts remove-iam-policy-binding \
+  sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com \
+  --member="serviceAccount:service-111111111111@gcp-sa-looker.iam.gserviceaccount.com" \
+  --role="roles/iam.serviceAccountTokenCreator"
+
+<span class="c"># Option 2: disable the account entirely</span>
+gcloud iam service-accounts disable \
+  sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com</code></pre>
+<p>With a JSON key, the equivalent is finding and deleting every copy of the key, which nobody can prove they have done.</p>
+
+<h3>Effect on existing exceptions</h3>
+<div class="tablewrap"><table>
+<tr><th>Item today</th><th>After migration</th></tr>
+<tr><td>Static-key exception per use case</td><td>Can be closed once the key is deleted and the no-key org policy is enforced on the project.</td></tr>
+<tr><td>Key rotation process and evidence</td><td>No longer applicable.</td></tr>
+<tr><td>Secure key hand-off between use-case and platform teams</td><td>No longer applicable.</td></tr>
+</table></div>
+
+<h3>Questions only LBG can answer <span class="tag lbg">LBG INTERNAL</span></h3>
+<ul class="check">
+  <li>Does the approved Cloud SQL impersonation pattern extend to a Google-managed Looker service agent, or does it need its own pattern approval?</li>
+  <li>Is granting Token Creator to a principal from another project permitted under current IAM standards, and does it need a recorded approval per binding or once per pattern?</li>
+  <li>Are there organisation policies or IAM deny policies already in place that restrict Token Creator, cross-project service account use, or service agents? Check <code>iam.disableCrossProjectServiceAccountUsage</code> in particular; it governs attaching service accounts to resources and is not expected to block impersonation, but confirm.</li>
+  <li>Does a VPC-SC rule change for this pattern need a per-use-case change or one standing rule?</li>
+  <li>Are Data Access audit logs for IAM enabled in use-case projects, and are they in the SIEM?</li>
+  <li>Who is accountable for Looker admin membership, given risk R1?</li>
+</ul>
+
+<h3>Likely approvals before INT testing</h3>
+<div class="tablewrap"><table>
+<tr><th>Approval</th><th>Needed for</th><th>Likelihood</th></tr>
+<tr><td>Security architecture review of the pattern</td><td>Starting the PoC</td><td>Expected</td></tr>
+<tr><td>VPC-SC rule change (dry-run, then enforced)</td><td>PoC, if perimeters separate the projects</td><td>Expected where perimeters apply</td></tr>
+<tr><td>New SNC or policy exception</td><td>Only if a standard forbids Token Creator grants to service agents or cross-project impersonation</td><td>Unknown until the questions above are answered</td></tr>
+</table></div>
+
+<h3>Questions to raise with Google</h3>
+<ul>
+  <li>Which permissions does the current Looker service agent role include, and what is the timeline for the restricted role?</li>
+  <li>For VPC-SC, what source and identity does the perimeter see for token requests and BigQuery calls from Looker (Google Cloud core)?</li>
+  <li>In which project must the Service Consumer Management API be enabled for impersonation?</li>
+  <li>How does Looker cache and refresh impersonated tokens, and what quota applies?</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="ac">14. Acceptance criteria mapped to this document</h2>
+
+<div class="tablewrap"><table>
+<tr><th>Acceptance criterion</th><th>Status</th><th>Where</th></tr>
+<tr><td>Feasibility of ADC with impersonation assessed</td><td><span class="verdict ok">Met</span></td><td>Sections 1, 4</td></tr>
+<tr><td>Use-case isolation and restriction of the central account confirmed</td><td><span class="verdict warn">Confirmed on paper; proven by T2 to T7</span></td><td>Sections 4, 10</td></tr>
+<tr><td>Impact on key handling, rotation and exceptions documented</td><td><span class="verdict ok">Met</span></td><td>Section 13</td></tr>
+<tr><td>IAM permissions, configuration changes and approvals identified</td><td><span class="verdict ok">Met</span>, approvals pending LBG answers</td><td>Sections 6, 7, 13</td></tr>
+<tr><td>Findings, approach and limitations documented in Confluence</td><td>This document</td><td>All</td></tr>
+<tr><td>Recommendation on PoC in INT, with approvals needed first</td><td><span class="verdict ok">Met</span></td><td>Sections 1, 15</td></tr>
+</table></div>
+
+<h3>Suggested changes to the Jira story</h3>
+<ul>
+  <li>Name Looker (Google Cloud core) explicitly and mark Looker (original) out of scope.</li>
+  <li>Add PDT behaviour and the scratch dataset to scope item 5.</li>
+  <li>Add VPC-SC and cross-project IAM to scope item 4.</li>
+  <li>Add "who can manage Looker connections" to scope item 4 (risk R1).</li>
+  <li>Add "baseline the central agent's existing role" to scope item 3.</li>
+  <li>Note that the pattern works at connection identity level, not end-user level.</li>
+  <li>Fill the Acceptance Criteria field, link the parent epic, and set a timebox.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="reco">15. Recommendation and next steps</h2>
+
+<div class="call ok">
+  <strong>Proceed with a proof of concept in INT.</strong>
+  Raise the follow-on implementation ticket with the scope below.
+</div>
+
+<ol>
+  <li><strong>Week 0, before any build:</strong> run the baseline checks in section 6 (A to D), get the security architecture view, and raise the VPC-SC dry-run change if perimeters apply.</li>
+  <li><strong>PoC build:</strong> onboard two pilot use cases in INT using the Terraform module and setup steps 1 to 7.</li>
+  <li><strong>PoC test:</strong> execute T1 to T14 and attach evidence.</li>
+  <li><strong>Decision point:</strong> present results and the trust-model change (R1) to security for pattern approval.</li>
+  <li><strong>Rollout:</strong> migrate use cases in waves using the runbook in section 11, closing one exception per migrated use case.</li>
+</ol>
+
+<h3>PoC exit criteria</h3>
+<ul class="check">
+  <li>All fourteen tests pass, or failures have an agreed workaround.</li>
+  <li>The central agent is shown to have no BigQuery data access and Token Creator only on approved accounts.</li>
+  <li>VPC-SC rules are documented and minimal.</li>
+  <li>Security confirms whether any exception is needed and that static-key exceptions can be closed after migration.</li>
+  <li>The onboarding module and runbook are ready for use-case teams.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="trouble">16. Troubleshooting</h2>
+<p>Error wording below is typical of what IAM and BigQuery return; the exact text shown in Looker may be wrapped or shortened. Work from the top: the order follows the order of the flow.</p>
+
+<div class="tablewrap"><table>
+<tr><th style="width:36%">Symptom</th><th style="width:28%">Most likely cause</th><th>Fix</th></tr>
+<tr><td>"IAM Service Account Credentials API has not been used in project … or it is disabled"</td><td>API not enabled.</td><td>Setup step 1.</td></tr>
+<tr><td>"Permission <code>iam.serviceAccounts.getAccessToken</code> denied on resource (or it may not exist)"</td><td>Token Creator binding missing, placed on the wrong account, or a typo in the impersonated email.</td><td>Re-run the check in setup step 5. Confirm the email in the connection matches exactly. Wait a few minutes after a new binding.</td></tr>
+<tr><td>"Request is prohibited by organization's policy. vpcServiceControlsUniqueIdentifier: …"</td><td>VPC-SC perimeter blocked the call.</td><td>Search logs for that identifier to see which service and identity were blocked, then section 9.</td></tr>
+<tr><td>"User does not have <code>bigquery.jobs.create</code> permission in project …"</td><td>Use-case account lacks Job User on the billing project, or the Billing Project ID on the connection is wrong.</td><td>Setup step 4, first block.</td></tr>
+<tr><td>"Access Denied: Table …: User does not have permission to query table", or "Dataset … was not found"</td><td>Data Viewer missing on that dataset. In the isolation tests this is the <em>expected</em> result.</td><td>Setup step 4, second block, if access is intended.</td></tr>
+<tr><td>Queries work, PDT builds fail with a <code>bigquery.tables.create</code> error</td><td>Data Editor missing on the scratch dataset, or the PDT Overrides impersonation field is empty while overrides are on.</td><td>Grant on the scratch dataset; fill the PDT override field.</td></tr>
+<tr><td>"Dataset not found in location US"</td><td>Location mismatch between job and dataset.</td><td>Add the dataset's region as a <code>Location=</code> entry in Additional JDBC parameters.</td></tr>
+<tr><td>Worked yesterday, fails today, nobody changed Looker</td><td>Binding removed, account disabled, or a new deny or organisation policy.</td><td>Check the service account's allow policy and state; check Admin Activity logs for <code>SetIAMPolicy</code> on the account.</td></tr>
+<tr><td>Connection test passes but the agent seems able to read data without impersonation (test T5 unexpectedly succeeds)</td><td>The agent has a BigQuery role somewhere, directly or through its agent role.</td><td>Run the Policy Analyzer command in section 6 item B and remove the grant.</td></tr>
+</table></div>
+
+<h3>A quick way to isolate where a failure is</h3>
+<ol>
+  <li>Does the token step work? Look for a <code>GenerateAccessToken</code> entry in the use-case project's audit log at the time of the test. No entry or a denied entry means the problem is IAM or VPC-SC on the token call.</li>
+  <li>If a token was issued, does a BigQuery job appear under the use-case account? No job means Job User, billing project or VPC-SC on the BigQuery call.</li>
+  <li>If a job appears and failed, the job's error message names the dataset or table and the missing permission.</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="faq">17. Questions people will ask</h2>
+
+<details><summary>Do Looker users need Google accounts or BigQuery permissions?</summary>
+<p>No. That is the OAuth option. Here users sign in to Looker as they do today, and BigQuery only ever sees the use-case service account.</p></details>
+
+<details><summary>Will dashboards be slower?</summary>
+<p>Not expected. A token request is a small call made about once an hour per connection, not once per query. Looker's result cache behaves as it does with keys because the database identity is still shared. Test T14 confirms it.</p></details>
+
+<details><summary>Do we have to change LookML?</summary>
+<p>No, provided you edit the existing connection and keep its name. Models reference connections by name.</p></details>
+
+<details><summary>Can two connections impersonate the same service account?</summary>
+<p>Technically yes. It gives both connections identical access, so it defeats the point of isolation. Keep it one to one.</p></details>
+
+<details><summary>Can one connection read datasets in several projects?</summary>
+<p>Yes. Grant the use-case account Data Viewer on each dataset and reference tables by full name in LookML. Jobs still run and bill in the connection's billing project.</p></details>
+
+<details><summary>Does the Looker agent "see" the data?</summary>
+<p>As an IAM identity, no: it has no BigQuery permission, so any query attempted as the agent is refused. Looker the application still receives query results to render dashboards, exactly as it does today with keys.</p></details>
+
+<details><summary>What if Google rotates or changes the Looker agent?</summary>
+<p>The agent's keys are managed and rotated by Google with no action from you. The agent's email is tied to the project number, so it stays the same for the life of the project. A new Looker host project means a new agent email and new bindings, which is one argument for the broker option in section 3.</p></details>
+
+<details><summary>Is this Workload Identity Federation?</summary>
+<p>No. Federation is for workloads outside Google Cloud. Looker (Google Cloud core) already runs with a Google identity, so plain impersonation is enough.</p></details>
+
+<details><summary>What happens to scheduled deliveries and alerts?</summary>
+<p>They keep running unattended, because the connection identity does not depend on any person being logged in. Test T10 confirms it.</p></details>
+
+<details><summary>Can we still use BigQuery row-level security?</summary>
+<p>Yes, against the service account: a row access policy can grant the Mortgages account a filtered view of a shared table. What you cannot do is vary it per Looker user. For that, use Looker access filters with user attributes.</p></details>
+
+<details><summary>Does every use case have to migrate at once?</summary>
+<p>No. Key-based and impersonation-based connections can coexist on the same instance. Migrate in waves.</p></details>
+
+<!-- ============================================================ -->
+<h2 id="glossary">18. Glossary</h2>
+<dl class="gloss">
+  <dt>Application Default Credentials (ADC)</dt>
+  <dd>A convention where software uses the identity of the environment it runs in, instead of being handed a key file.</dd>
+  <dt>Service account</dt>
+  <dd>A non-human Google Cloud identity. Here, one per use case, holding that use case's BigQuery permissions.</dd>
+  <dt>Service agent</dt>
+  <dd>A service account that Google creates and manages on behalf of a Google service. The Looker service agent is Looker's own identity in your project. Nobody can create a key for it.</dd>
+  <dt>Impersonation</dt>
+  <dd>One identity obtaining a short-lived token for another, so it can act with the second identity's permissions.</dd>
+  <dt>Service Account Token Creator</dt>
+  <dd>The role that allows impersonation. Granted on a specific service account to the identity allowed to impersonate it.</dd>
+  <dt>Delegation chain</dt>
+  <dd>Impersonation through more than one account in sequence. Only the last account's identity reaches the target service.</dd>
+  <dt>Short-lived access token</dt>
+  <dd>An OAuth 2.0 token that expires, by default after one hour.</dd>
+  <dt>Allow policy</dt>
+  <dd>The list attached to a resource saying who holds which role on it. A service account is itself a resource with its own allow policy.</dd>
+  <dt>Billing project</dt>
+  <dd>The project where BigQuery jobs run and are charged. Can differ from where the data is stored.</dd>
+  <dt>Persistent Derived Table (PDT)</dt>
+  <dd>A table Looker builds and stores in a scratch dataset to speed up queries. Needs write access to that dataset.</dd>
+  <dt>VPC Service Controls (VPC-SC)</dt>
+  <dd>A perimeter around projects that blocks API calls crossing it unless a rule allows them, independent of IAM.</dd>
+  <dt>SNC</dt>
+  <dd>Security Non-Compliance exception, the approval currently required for each static key.</dd>
+  <dt>Confused deputy</dt>
+  <dd>A trusted intermediary being used by someone to reach something they should not. Risk R1 is an instance of it.</dd>
+</dl>
+
+<!-- ============================================================ -->
+<h2 id="keyless">19. The Looker service agent and the keyless connection, click by click</h2>
+
+<div class="call ok">
+  <strong>The short answer</strong>
+  You do not create the Looker service agent and you do not type it into Looker anywhere. Google creates it with the Looker instance, and choosing <em>Application Default Credentials</em> on the connection is what tells Looker to use it. The connection screen has no credential box because no credential is needed. The only place you ever enter the agent's email is in Google Cloud IAM, on the use-case service account.
+</div>
+
+<h3>19.1 Where each identity is entered</h3>
+<p>This is the part that is easy to miss. There are two identities and they go in two different places.</p>
+<div class="grid">
+  <div class="card who x">
+    <h4 style="margin-top:0">Looker service agent</h4>
+    <p><code>service-111111111111@gcp-sa-looker.iam.gserviceaccount.com</code></p>
+    <ul>
+      <li><strong>Created by:</strong> Google, automatically</li>
+      <li><strong>Entered in Looker:</strong> never</li>
+      <li><strong>Entered in Google Cloud:</strong> once per use case, as the principal that receives Token Creator on the use-case service account</li>
+      <li><strong>Key or password:</strong> none exists</li>
+    </ul>
+  </div>
+  <div class="card who g">
+    <h4 style="margin-top:0">Use-case service account</h4>
+    <p><code>sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com</code></p>
+    <ul>
+      <li><strong>Created by:</strong> the use-case team</li>
+      <li><strong>Entered in Looker:</strong> its email only, in the Impersonated Service Account field</li>
+      <li><strong>Entered in Google Cloud:</strong> as the principal that receives the BigQuery roles</li>
+      <li><strong>Key or password:</strong> none created, none uploaded</li>
+    </ul>
+  </div>
+</div>
+
+<figure class="wide">
+<svg viewBox="0 0 360 300" role="img" aria-label="Where the two emails are entered" width="100%">
+  <defs>
+    <marker id="a5" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:var(--muted)"/></marker>
+  </defs>
+  <text x="10" y="14" class="b">In Looker (Admin → Connections)</text>
+  <rect class="boxb" x="10" y="22" width="340" height="86" rx="8"/>
+  <text x="22" y="44" class="t11">Authentication:</text>
+  <text x="118" y="44" class="t11" style="font-weight:700">Application Default Credentials</text>
+  <text x="22" y="62" class="sm">→ means "run as the Looker service agent". Nothing to type.</text>
+  <text x="22" y="84" class="t11">Impersonated Service Account:</text>
+  <text x="22" y="100" class="t11" style="font-weight:700;fill:var(--ok)">sa-looker-mortgages@…  (an email, not a key)</text>
+
+  <line class="ar" x1="180" y1="108" x2="180" y2="150" marker-end="url(#a5)"/>
+  <text x="188" y="134" class="sm">must match a grant made here ↓</text>
+
+  <text x="10" y="168" class="b">In Google Cloud IAM (on the use-case service account)</text>
+  <rect class="boxg" x="10" y="176" width="340" height="86" rx="8"/>
+  <text x="22" y="198" class="t11">Resource:</text>
+  <text x="86" y="198" class="t11" style="font-weight:700;fill:var(--ok)">sa-looker-mortgages@…</text>
+  <text x="22" y="218" class="t11">Principal:</text>
+  <text x="86" y="218" class="t11" style="font-weight:700">service-111111111111@gcp-sa-looker…</text>
+  <text x="22" y="238" class="t11">Role:</text>
+  <text x="86" y="238" class="t11" style="font-weight:700">Service Account Token Creator</text>
+  <text x="22" y="254" class="sm">→ means "the Looker agent may act as this account".</text>
+
+  <text x="10" y="284" class="sm">The link between the two screens is an email address and an IAM grant.</text>
+  <text x="10" y="298" class="sm">No file, key or password moves between teams at any point.</text>
+</svg>
+<figcaption>Looker names who it wants to act as. IAM holds the permission that makes it true.</figcaption>
+</figure>
+
+<h3>19.2 How the Looker service agent comes to exist</h3>
+<p>The agent is created automatically the first time a Looker (Google Cloud core) instance is created in a project, and one agent serves every instance in that project. <span class="tag doc">GOOGLE DOCS</span> Since your instance already exists, the agent already exists. Your task is to find its email.</p>
+
+<h4>Find it in the console</h4>
+<ol>
+  <li>Open the Google Cloud console and go to <strong>IAM &amp; Admin → IAM</strong>.</li>
+  <li>Select the project that hosts the Looker instance (<code>lbg-looker-int</code> in the example).</li>
+  <li>Tick <strong>Include Google-provided role grants</strong> at the top right of the principals table.</li>
+  <li>Look for the principal named <strong>Looker Service Account</strong>. Its email has the form <code>service-&lt;PROJECT_NUMBER&gt;@gcp-sa-looker.iam.gserviceaccount.com</code>. Copy it.</li>
+</ol>
+
+<h4>Or find it from the command line</h4>
+<pre><code><span class="c"># Get the project number of the Looker host project</span>
+gcloud projects describe lbg-looker-int --format="value(projectNumber)"
+<span class="c"># -> 111111111111</span>
+
+<span class="c"># The agent email is therefore:</span>
+<span class="c"># service-111111111111@gcp-sa-looker.iam.gserviceaccount.com</span>
+
+<span class="c"># Confirm it exists (creates it only if it is missing)</span>
+gcloud beta services identity create \
+  --service=looker.googleapis.com \
+  --project=lbg-looker-int</code></pre>
+
+<div class="call">
+  <strong>When would you create it yourself?</strong>
+  Only when no Looker instance has been created in the project yet and you need the agent beforehand, for example to set up customer-managed encryption keys before creating the instance. The <code>gcloud beta services identity create</code> command above does that. You never create it in the Service Accounts page, and you cannot create a key for it.
+</div>
+
+<h3>19.3 "Adding" the agent: one grant in Google Cloud</h3>
+<p>This is the step that takes the place of uploading a JSON key. It is done by the use-case team, in their project, on their service account.</p>
+
+<h4>Console route</h4>
+<ol>
+  <li>Go to <strong>IAM &amp; Admin → Service Accounts</strong> and select the use-case project (<code>uc-mortgages-int</code>).</li>
+  <li>Click the use-case service account, <code>sa-looker-mortgages</code>.</li>
+  <li>Open the tab that lists who has access to this service account. It is labelled <strong>Permissions</strong> or <strong>Principals with access</strong> depending on console version.</li>
+  <li>Click <strong>Grant access</strong>.</li>
+  <li>In <strong>New principals</strong>, paste the Looker agent email from 19.2.</li>
+  <li>In <strong>Role</strong>, choose <strong>Service Account Token Creator</strong>.</li>
+  <li>Click <strong>Save</strong>.</li>
+</ol>
+<div class="call bad">
+  <strong>Check you are on the service account's own page.</strong>
+  If you do the same thing from the project-level <strong>IAM</strong> page, the agent can act as every service account in the project. The grant must be made from inside the individual service account.
+</div>
+
+<h4>Command-line route</h4>
+<pre><code>gcloud iam service-accounts add-iam-policy-binding \
+  sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com \
+  --project=uc-mortgages-int \
+  --member="serviceAccount:service-111111111111@gcp-sa-looker.iam.gserviceaccount.com" \
+  --role="roles/iam.serviceAccountTokenCreator"</code></pre>
+
+<h4>Give the use-case account its BigQuery access (if not already in place)</h4>
+<ol>
+  <li><strong>IAM &amp; Admin → IAM</strong> on the billing project → <strong>Grant access</strong> → principal: the use-case service account → roles: <strong>BigQuery Job User</strong> and <strong>Service Usage Consumer</strong>.</li>
+  <li><strong>BigQuery</strong> → open the dataset → <strong>Sharing → Permissions → Add principal</strong> → the use-case service account → <strong>BigQuery Data Viewer</strong>. Repeat for each authorised dataset.</li>
+  <li>For the PDT scratch dataset only, grant <strong>BigQuery Data Editor</strong> the same way.</li>
+</ol>
+<p>If you are migrating an account that already works with a JSON key, these BigQuery grants are already there. Only the Token Creator grant is new.</p>
+
+<h3>19.4 Build the connection in Looker</h3>
+<ol>
+  <li>In Looker, open <strong>Admin → Database → Connections</strong>.</li>
+  <li>Click <strong>Add Connection</strong>, or open the existing connection to migrate it.</li>
+  <li>Fill in the fields as below.</li>
+</ol>
+<div class="tablewrap"><table>
+<tr><th style="width:34%">Field</th><th>What you enter</th><th>Example</th></tr>
+<tr><td>Name</td><td>Connection name used by LookML</td><td><code>mortgages_bq</code></td></tr>
+<tr><td>Dialect</td><td>Google BigQuery Standard SQL</td><td></td></tr>
+<tr><td>Billing Project ID</td><td>GCP project where queries run and are billed</td><td><code>uc-mortgages-int</code></td></tr>
+<tr><td>Storage Project ID</td><td>Only if the data is in a different project</td><td>leave blank</td></tr>
+<tr><td>Dataset</td><td>Default dataset</td><td><code>mortgages_curated</code></td></tr>
+<tr><td><strong>Authentication</strong></td><td>Select <strong>Application Default Credentials</strong></td><td>This selects the Looker agent. There is nothing to type.</td></tr>
+<tr><td><strong>Impersonated Service Account</strong></td><td>The use-case service account's <em>email address</em></td><td><code>sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com</code></td></tr>
+<tr><td>Temp Dataset (if PDTs are on)</td><td>Scratch dataset</td><td><code>looker_scratch_mortgages</code></td></tr>
+<tr><td>PDT Overrides (if switched on)</td><td>Same email again in the PDT impersonated service account field</td><td>same as above</td></tr>
+</table></div>
+<ol start="4">
+  <li>Click <strong>Test</strong>. Expect "Can connect".</li>
+  <li>Click <strong>Connect</strong> (new) or <strong>Update</strong> (existing) to save.</li>
+</ol>
+
+<div class="call info">
+  <strong>Why there is no credential field, and why that is correct</strong>
+  With the Service Account option, Looker has to be given proof that it may act as the account, so it asks for a key file. With ADC, Looker already has an identity, the agent, and Google already knows it. Proof is the IAM grant from 19.3. An email address is a name, not a secret: anyone could type it, but it only works if the owner of that account has granted the Looker agent permission.
+</div>
+
+<h3>19.5 Prove which identity is running your queries</h3>
+<p>In Looker, open <strong>Develop → SQL Runner</strong>, choose the connection, and run:</p>
+<pre><code>SELECT SESSION_USER() AS running_as;</code></pre>
+<p class="outlabel">Expected result</p>
+<pre class="out"><code>running_as
+sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com</code></pre>
+<p>This shows BigQuery sees the use-case service account, reached without any key. If it returns the <code>gcp-sa-looker</code> email instead, the impersonation field is empty and the connection is running as the central agent, which is the configuration to avoid.</p>
+
+<h3>19.6 What happens for each combination of settings</h3>
+<div class="tablewrap"><table>
+<tr><th>Authentication</th><th>Impersonated Service Account</th><th>Token Creator granted?</th><th>Result</th></tr>
+<tr><td>ADC</td><td>Use-case email</td><td>Yes</td><td><span class="verdict ok">Works.</span> Queries run as the use-case account. This is the target state.</td></tr>
+<tr><td>ADC</td><td>Use-case email</td><td>No</td><td><span class="verdict bad">Fails</span> at the token step with a <code>getAccessToken</code> permission error.</td></tr>
+<tr><td>ADC</td><td>Blank</td><td>Not relevant</td><td>Runs as the central agent. <span class="verdict bad">Fails</span> if the agent has no BigQuery roles, which is what you want. Works only if someone gave the agent data access, which breaks the design.</td></tr>
+<tr><td>Service Account</td><td>Not shown</td><td>Not relevant</td><td>The old key-based method. Requires a JSON upload.</td></tr>
+</table></div>
+
+<h3>19.7 The whole thing on one page</h3>
+<ol class="tl">
+  <li><span class="t">Platform team · once</span> Find the Looker agent email (19.2) and share it with use-case teams. It is not a secret.</li>
+  <li><span class="t">Use-case team · once per use case</span> On their service account, grant <strong>Service Account Token Creator</strong> to the Looker agent email (19.3).</li>
+  <li><span class="t">Use-case team · if not already done</span> Grant their service account Job User, Service Usage Consumer and dataset-level Data Viewer.</li>
+  <li><span class="t">Use-case team → platform team</span> Send the service account <em>email</em>, billing project and dataset names. Nothing confidential is exchanged.</li>
+  <li><span class="t">Platform team · once per use case</span> In Looker, set Authentication to ADC and paste the email into Impersonated Service Account (19.4). Test and save.</li>
+  <li class="good"><span class="t">Both</span> Run <code>SELECT SESSION_USER()</code> to confirm (19.5). Connection is live with no key, password or JSON anywhere.</li>
+</ol>
+
+<h3>19.8 Things you will not do at any point</h3>
+<ul>
+  <li>Create or download a JSON or P12 key</li>
+  <li>Upload a file to Looker</li>
+  <li>Type a password, secret or token into Looker</li>
+  <li>Email, vault or rotate a credential</li>
+  <li>Enter the Looker agent's email into Looker</li>
+</ul>
+
+<h3>19.9 Every command in one place: gcloud</h3>
+
+<div class="call">
+  <strong>Two answers before the commands</strong>
+  <b>Where do I add the agent?</b> On the use-case service account, in Google Cloud IAM, as the member that receives Service Account Token Creator (command C below). Not in Looker.<br>
+  <b>Which service account is impersonated?</b> The use-case team's own service account, the one that holds the BigQuery roles: <code>sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com</code> in the example. Its email goes in Looker's Impersonated Service Account field.
+</div>
+
+<p>Set the variables once, then run the blocks in order. Replace the example values with yours.</p>
+<pre><code><span class="c"># ---------- Variables ----------</span>
+LOOKER_PROJECT="lbg-looker-int"              <span class="c"># project hosting the Looker instance</span>
+UC_PROJECT="uc-mortgages-int"                <span class="c"># use-case project (billing + data)</span>
+UC_SA_NAME="sa-looker-mortgages"             <span class="c"># service account to be impersonated</span>
+UC_SA="${UC_SA_NAME}@${UC_PROJECT}.iam.gserviceaccount.com"
+DATASET="mortgages_curated"                  <span class="c"># dataset Looker may read</span>
+SCRATCH="looker_scratch_mortgages"           <span class="c"># PDT scratch dataset (optional)</span></code></pre>
+
+<h4>A. Create or fetch the Looker service agent</h4>
+<pre><code>gcloud services enable looker.googleapis.com --project="$LOOKER_PROJECT"
+
+gcloud beta services identity create \
+  --service=looker.googleapis.com \
+  --project="$LOOKER_PROJECT"
+<span class="c"># -> Service identity created: service-111111111111@gcp-sa-looker.iam.gserviceaccount.com</span>
+
+<span class="c"># Build the agent email into a variable for the next steps</span>
+LOOKER_PROJECT_NUMBER=$(gcloud projects describe "$LOOKER_PROJECT" --format="value(projectNumber)")
+LOOKER_AGENT="service-${LOOKER_PROJECT_NUMBER}@gcp-sa-looker.iam.gserviceaccount.com"
+echo "$LOOKER_AGENT"</code></pre>
+<p>If the Looker instance already exists, the agent already exists and this only returns its email.</p>
+
+<h4>B. Enable APIs and create the service account that will be impersonated</h4>
+<pre><code>gcloud services enable iamcredentials.googleapis.com serviceconsumermanagement.googleapis.com \
+  --project="$LOOKER_PROJECT"
+
+gcloud services enable iamcredentials.googleapis.com bigquery.googleapis.com \
+  --project="$UC_PROJECT"
+
+<span class="c"># Skip if you are reusing an existing use-case service account</span>
+gcloud iam service-accounts create "$UC_SA_NAME" \
+  --project="$UC_PROJECT" \
+  --display-name="Looker connection identity - Mortgages"</code></pre>
+
+<h4>C. IAM binding 1: add the agent to the use-case service account</h4>
+<p>This is the binding that replaces the JSON key. It says "the Looker agent may act as this service account".</p>
+<pre><code>gcloud iam service-accounts add-iam-policy-binding "$UC_SA" \
+  --project="$UC_PROJECT" \
+  --member="serviceAccount:${LOOKER_AGENT}" \
+  --role="roles/iam.serviceAccountTokenCreator"</code></pre>
+
+<h4>D. IAM bindings 2 and 3: let the use-case service account run BigQuery jobs</h4>
+<pre><code>gcloud projects add-iam-policy-binding "$UC_PROJECT" \
+  --member="serviceAccount:${UC_SA}" \
+  --role="roles/bigquery.jobUser"
+
+gcloud projects add-iam-policy-binding "$UC_PROJECT" \
+  --member="serviceAccount:${UC_SA}" \
+  --role="roles/serviceusage.serviceUsageConsumer"</code></pre>
+
+<h4>E. IAM bindings 4 and 5: dataset-level access</h4>
+<p>gcloud has no dataset-level IAM command, so these use the <code>bq</code> tool to run a GRANT statement.</p>
+<pre><code><span class="c"># Read access on the authorised dataset</span>
+bq query --project_id="$UC_PROJECT" --use_legacy_sql=false \
+  "GRANT \`roles/bigquery.dataViewer\` ON SCHEMA \`${UC_PROJECT}.${DATASET}\` TO 'serviceAccount:${UC_SA}'"
+
+<span class="c"># Write access on the PDT scratch dataset only (skip if no PDTs)</span>
+bq query --project_id="$UC_PROJECT" --use_legacy_sql=false \
+  "GRANT \`roles/bigquery.dataEditor\` ON SCHEMA \`${UC_PROJECT}.${SCRATCH}\` TO 'serviceAccount:${UC_SA}'"</code></pre>
+
+<h4>F. Verify the bindings</h4>
+<pre><code><span class="c"># Expect: the Looker agent with roles/iam.serviceAccountTokenCreator</span>
+gcloud iam service-accounts get-iam-policy "$UC_SA" --project="$UC_PROJECT"
+
+<span class="c"># Expect: roles/bigquery.jobUser and roles/serviceusage.serviceUsageConsumer</span>
+gcloud projects get-iam-policy "$UC_PROJECT" \
+  --flatten="bindings[].members" \
+  --filter="bindings.members:${UC_SA}" \
+  --format="table(bindings.role)"
+
+<span class="c"># Expect: no rows. The agent itself has no role on the use-case project.</span>
+gcloud projects get-iam-policy "$UC_PROJECT" \
+  --flatten="bindings[].members" \
+  --filter="bindings.members:${LOOKER_AGENT}" \
+  --format="table(bindings.role)"
+
+<span class="c"># Print the value to paste into Looker's Impersonated Service Account field</span>
+echo "$UC_SA"</code></pre>
+
+<h4>The five bindings, summarised</h4>
+<div class="tablewrap"><table>
+<tr><th>#</th><th>Member (who gets it)</th><th>Role</th><th>Resource (granted on)</th><th>Command</th></tr>
+<tr><td>1</td><td>Looker service agent</td><td><code>roles/iam.serviceAccountTokenCreator</code></td><td>Use-case service account</td><td>C</td></tr>
+<tr><td>2</td><td>Use-case service account</td><td><code>roles/bigquery.jobUser</code></td><td>Use-case (billing) project</td><td>D</td></tr>
+<tr><td>3</td><td>Use-case service account</td><td><code>roles/serviceusage.serviceUsageConsumer</code></td><td>Use-case (billing) project</td><td>D</td></tr>
+<tr><td>4</td><td>Use-case service account</td><td><code>roles/bigquery.dataViewer</code></td><td>Authorised dataset</td><td>E</td></tr>
+<tr><td>5</td><td>Use-case service account</td><td><code>roles/bigquery.dataEditor</code></td><td>PDT scratch dataset</td><td>E</td></tr>
+</table></div>
+<p>The Looker agent appears exactly once, in row 1. Every data permission belongs to the use-case service account.</p>
+
+<h3>19.10 The same in Terraform, including the service agent</h3>
+<p>This version generates or adopts the Looker agent and reads its email as an output, so nothing is hard-coded. The agent resource is in the <code>google-beta</code> provider. <span class="tag doc">GOOGLE DOCS</span> It has not been run against an LBG project. <span class="tag poc">VERIFY IN INT</span></p>
+<pre><code>variable "looker_project" { default = "lbg-looker-int" }
+variable "uc_project"     { default = "uc-mortgages-int" }
+variable "dataset"        { default = "mortgages_curated" }
+variable "scratch"        { default = "looker_scratch_mortgages" }
+
+<span class="c"># A. Looker service agent: generated if missing, adopted if present</span>
+resource "google_project_service_identity" "looker_agent" {
+  provider = google-beta
+  project  = var.looker_project
+  service  = "looker.googleapis.com"
+}
+
+<span class="c"># B. The service account that Looker will impersonate</span>
+resource "google_service_account" "looker_uc" {
+  project      = var.uc_project
+  account_id   = "sa-looker-mortgages"
+  display_name = "Looker connection identity - Mortgages"
+}
+
+<span class="c"># C. Binding 1: add the agent ON the use-case service account</span>
+resource "google_service_account_iam_member" "agent_can_impersonate" {
+  service_account_id = google_service_account.looker_uc.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:${google_project_service_identity.looker_agent.email}"
+}
+
+<span class="c"># D. Bindings 2 and 3: run jobs in the billing project</span>
+resource "google_project_iam_member" "job_user" {
+  project = var.uc_project
+  role    = "roles/bigquery.jobUser"
+  member  = google_service_account.looker_uc.member
+}
+
+resource "google_project_iam_member" "usage_consumer" {
+  project = var.uc_project
+  role    = "roles/serviceusage.serviceUsageConsumer"
+  member  = google_service_account.looker_uc.member
+}
+
+<span class="c"># E. Bindings 4 and 5: dataset-level access</span>
+resource "google_bigquery_dataset_iam_member" "read_curated" {
+  project    = var.uc_project
+  dataset_id = var.dataset
+  role       = "roles/bigquery.dataViewer"
+  member     = google_service_account.looker_uc.member
+}
+
+resource "google_bigquery_dataset_iam_member" "write_scratch" {
+  project    = var.uc_project
+  dataset_id = var.scratch
+  role       = "roles/bigquery.dataEditor"
+  member     = google_service_account.looker_uc.member
+}
+
+<span class="c"># Outputs: the two emails you need</span>
+output "looker_agent_email" {
+  description = "Google-managed identity. Never entered in Looker."
+  value       = google_project_service_identity.looker_agent.email
+}
+
+output "impersonated_service_account" {
+  description = "Paste this into Looker: Impersonated Service Account."
+  value       = google_service_account.looker_uc.email
+}</code></pre>
+<p>Notes:</p>
+<ul>
+  <li>If the Looker platform and the use-case projects are managed by different Terraform stacks, keep block A in the platform stack and pass <code>looker_agent_email</code> to the use-case stack as an input variable.</li>
+  <li>Running <code>terraform destroy</code> removes the bindings and the use-case service account, but not the Looker agent, which Google keeps.</li>
+  <li>The Looker connection itself (section 19.4) is configured in Looker, not by these resources.</li>
+</ul>
+
+<h3>19.11 Five points that commonly cause confusion</h3>
+<p>These came up while working through the setup. Each one is short, with an example.</p>
+
+<h4>1. Which account is the "impersonated" one?</h4>
+<p>The Looker service account does the impersonating. The BigQuery (use-case) service account is the one being impersonated. The correct sentence is: <strong>the Looker service account impersonates the BigQuery service account.</strong></p>
+<div class="tablewrap"><table>
+<tr><th>Role in the flow</th><th>Which account</th><th>Example</th></tr>
+<tr><td><strong>Impersonator</strong> (acts as someone else)</td><td>Looker service account, also called the Looker service agent</td><td><code>service-111111111111@gcp-sa-looker.iam.gserviceaccount.com</code></td></tr>
+<tr><td><strong>Impersonated</strong> (the one being acted as)</td><td>Use-case service account holding the BigQuery roles</td><td><code>sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com</code></td></tr>
+</table></div>
+<p>An everyday comparison: a bank employee holds a power of attorney for a customer. The employee acts; the transaction is recorded in the customer's name. The Looker service account is the employee, the BigQuery service account is the customer, and the Token Creator grant is the power of attorney.</p>
+<p>Consequence for the screens: Looker's <strong>Impersonated Service Account</strong> field takes the BigQuery service account's email, never the Looker service account's. In the binding command the two appear in this order:</p>
+<pre><code>gcloud iam service-accounts add-iam-policy-binding \
+  sa-looker-mortgages@uc-mortgages-int.iam.gserviceaccount.com \                          <span class="c"># impersonated (target)</span>
+  --member="serviceAccount:service-111111111111@gcp-sa-looker.iam.gserviceaccount.com" \  <span class="c"># impersonator</span>
+  --role="roles/iam.serviceAccountTokenCreator"</code></pre>
+
+<h4>2. Is "service agent" just a name for any account that has Token Creator?</h4>
+<p>No. "Service agent" describes who created and manages the account. "Token Creator" is a role that any principal can be given. They meet in this design only because we grant that role to the Looker service agent.</p>
+<div class="tablewrap"><table>
+<tr><th>Identity</th><th>Created by</th><th>Service agent?</th><th>Holds Token Creator?</th></tr>
+<tr><td><code>service-111111111111@gcp-sa-looker…</code></td><td>Google, with the Looker instance</td><td>Yes</td><td>Yes, on the Mortgages account, because the use-case team granted it</td></tr>
+<tr><td><code>sa-looker-mortgages@uc-mortgages-int…</code></td><td>The Mortgages team</td><td>No, an ordinary service account</td><td>No. It is the target</td></tr>
+<tr><td><code>sa-looker-broker@…</code> (optional broker, section 3)</td><td>Your platform team</td><td>No, an ordinary service account</td><td>Yes, if a chain is used</td></tr>
+</table></div>
+<p>You can recognise a service agent by its email: it starts with <code>service-&lt;PROJECT_NUMBER&gt;@</code> and has a <code>gcp-sa-…</code> domain. Token Creator is always granted <em>on</em> a specific service account <em>to</em> someone, so the precise wording is "the Looker service agent has Token Creator on <code>sa-looker-mortgages</code>".</p>
+
+<h4>3. Is the Looker service agent created automatically?</h4>
+<p>Yes. Google creates it; you never build it by hand or choose its name.</p>
+<div class="tablewrap"><table>
+<tr><th>Situation</th><th>What happens</th></tr>
+<tr><td>A Looker (Google Cloud core) instance already exists in the project</td><td>The agent was created automatically with the first instance. Nothing to do.</td></tr>
+<tr><td>No instance yet, but the agent is needed early</td><td>Trigger it with the gcloud command in 19.9 block A or the Terraform resource in 19.10 block A. Google still does the creating.</td></tr>
+</table></div>
+<p>What is automatic and what is not:</p>
+<div class="tablewrap"><table>
+<tr><th>Item</th><th>Automatic?</th></tr>
+<tr><td>The agent account, its email, its keys and their rotation</td><td>Yes</td></tr>
+<tr><td>Token Creator on the use-case service account</td><td><strong>No.</strong> 19.9 block C</td></tr>
+<tr><td>BigQuery roles on the use-case service account</td><td><strong>No.</strong> 19.9 blocks D and E</td></tr>
+<tr><td>Setting the Looker connection to ADC and entering the impersonated email</td><td><strong>No.</strong> 19.4</td></tr>
+</table></div>
+<p>The agent exists without effort, but it can do nothing with BigQuery until the bindings are added. That is intended.</p>
+
+<h4>4. Where does <code>111111111111</code> come from?</h4>
+<p>It is a made-up placeholder for the <strong>project number</strong> of the GCP project hosting Looker. Every project has two identifiers:</p>
+<div class="tablewrap"><table>
+<tr><th>Identifier</th><th>Example</th><th>Who sets it</th></tr>
+<tr><td>Project ID</td><td><code>lbg-looker-int</code></td><td>You, when the project is created</td></tr>
+<tr><td>Project number</td><td><code>111111111111</code> (yours is a different 12-digit number)</td><td>Google, automatically; it never changes</td></tr>
+</table></div>
+<p>Google builds the agent email as <code>service-</code> + project number + <code>@gcp-sa-looker.iam.gserviceaccount.com</code>. That is why the email is never typed into the Terraform in 19.10: you give the project ID, and Google returns the finished email. To see your real number:</p>
+<pre><code>gcloud projects describe lbg-looker-int --format="value(projectNumber)"</code></pre>
+<p>Wherever this guide shows <code>service-111111111111@gcp-sa-looker…</code> written out in full, replace the digits with your Looker project's number. In 19.9 and 19.10 the number is fetched for you.</p>
+
+<h4>5. In the Terraform, what is fixed and what is my own naming?</h4>
+<p><code>google_project_service_identity</code> is a built-in resource type from Google's provider, not a custom variable. The word after it is a nickname you choose.</p>
+<pre><code>resource "google_project_service_identity" "looker_agent" {
+<span class="c">#         └──────────── fixed ───────────┘  └─ your name ─┘</span>
+  provider = google-beta
+  project  = var.looker_project      <span class="c"># your variable</span>
+  service  = "looker.googleapis.com" <span class="c"># fixed: this selects the Looker agent</span>
+}</code></pre>
+<div class="tablewrap"><table>
+<tr><th>Piece</th><th>Defined by</th><th>Can you change it?</th></tr>
+<tr><td><code>resource</code></td><td>Terraform keyword</td><td>No</td></tr>
+<tr><td><code>google_project_service_identity</code></td><td>Google's provider</td><td>No</td></tr>
+<tr><td><code>looker_agent</code></td><td>You, on this line. There is no separate declaration</td><td>Yes</td></tr>
+<tr><td><code>project</code>, <code>service</code></td><td>Argument names from the provider</td><td>No</td></tr>
+<tr><td><code>var.looker_project</code></td><td>Your own variable</td><td>Yes</td></tr>
+<tr><td><code>"looker.googleapis.com"</code></td><td>Google's API name for Looker</td><td>No</td></tr>
+</table></div>
+<p>The resource is referred to later as <code>google_project_service_identity.looker_agent.email</code>. If you rename the nickname, change it there too. A quick rule: anything starting with <code>google_</code> is a provider resource type, anything written <code>var.something</code> is your variable, and the second quoted word on a <code>resource</code> line is your nickname. In the gcloud version the equivalent is the shell variable <code>LOOKER_AGENT</code>, defined in 19.9 block A.</p>
+
+<!-- ============================================================ -->
+<h2 id="sources">20. Sources</h2>
+<ul>
+  <li><a href="https://docs.cloud.google.com/looker/docs/looker-core-dialects">Connect Looker (Google Cloud core) to your database</a>: ADC, impersonation, required roles, limitations</li>
+  <li><a href="https://docs.cloud.google.com/looker/docs/db-config-google-bigquery">Google BigQuery connection settings</a>: connection fields, PDT overrides, Looker (original) notes</li>
+  <li><a href="https://docs.cloud.google.com/looker/docs/looker-core-service-account">The Looker service account</a>: agent email format, one per project, role deprecation</li>
+  <li><a href="https://docs.cloud.google.com/looker/docs/looker-core-vpcsc">VPC Service Controls support for Looker (Google Cloud core)</a></li>
+  <li><a href="https://docs.cloud.google.com/iam/docs/create-short-lived-credentials-delegated">IAM: short-lived credentials through a delegation chain</a></li>
+  <li><a href="https://docs.cloud.google.com/iam/docs/service-account-impersonation">IAM: service account impersonation</a></li>
+  <li><a href="https://docs.cloud.google.com/iam/docs/service-account-creds">IAM: service account credentials</a>: token lifetime</li>
+  <li><a href="https://docs.cloud.google.com/bigquery/docs/vpc-sc">VPC Service Controls for BigQuery</a></li>
+</ul>
+
+<footer>
+  Prepared 16 December 2026 for BIAAS-6816. Project names, project numbers and service account names are illustrative. Items marked VERIFY IN INT are reasoned from documented IAM behaviour and have not been tested on an LBG instance. Google documentation was read as published in late 2026; recheck the linked pages before production rollout.
+</footer>
+
+</div>
+</body>
+</html>
